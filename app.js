@@ -85,12 +85,15 @@ const backBtn = () => `<button class="ibtn flip" data-act="close" aria-label="${
 const RIBBON = t => `<svg class="ribbon" viewBox="0 0 360 84" role="img" aria-label="${esc(t)}"><path d="M8 32 42 24v40L8 72l14-20z" fill="#C9603F"/><path d="M352 32 318 24v40l34 8-14-20z" fill="#C9603F"/><path d="M34 20Q180 0 326 20v40Q180 40 34 60z" fill="#EE8A5C"/><path d="M34 20Q180 0 326 20v6Q180 6 34 26z" fill="#fff" opacity=".18"/><text x="180" y="46" text-anchor="middle" font-size="25" font-weight="700" fill="#fff" font-family="Poppins,Tajawal,sans-serif" direction="${I.lang === 'ar' ? 'rtl' : 'ltr'}">${esc(t)}</text></svg>`;
 
 /* ================= shell ================= */
+const PLAN_ROUTES = ['habits', 'challenges', 'programs'];
 function renderTabs() {
-  const tb = [['today', 'house', L('الرئيسية', 'Home')], ['challenges', 'trophy', L('التحديات', 'Challenges')], ['programs', 'calendar-days', L('برامجي', 'Plans')], ['journal', 'notebook-pen', L('اليوميات', 'Journal')], ['insights', 'chart-column', L('الإحصاءات', 'Insights')]];
-  const cur = ['habits', 'library', 'todo'].includes(ui.route) ? 'today' : ui.route;
-  $('#tabs').innerHTML = tb.map(t => `<a href="#${t[0]}" ${cur === t[0] ? 'aria-current="page"' : ''}><span class="ic">${ic(t[1])}</span><span>${t[2]}</span></a>`).join('');
+  if (PLAN_ROUTES.includes(ui.route)) ui.plast = ui.route;
+  const tb = [['today', 'house', L('اليوم', 'Today')], [ui.plast || 'habits', 'list-checks', L('خططي', 'My plans'), 'plans'], ['journal', 'notebook-pen', L('يومياتي', 'Journal')], ['insights', 'chart-column', L('تقدّمي', 'Progress')]];
+  const cur = PLAN_ROUTES.includes(ui.route) ? 'plans' : ['library', 'todo', 'settings'].includes(ui.route) ? 'today' : ui.route;
+  $('#tabs').innerHTML = tb.map(t => `<a href="#${t[0]}" ${cur === (t[3] || t[0]) ? 'aria-current="page"' : ''}><span class="ic">${ic(t[1])}</span><span>${t[2]}</span></a>`).join('');
   document.body.dataset.route = ui.route;
 }
+const planSeg = () => `<nav class="pseg" aria-label="${L('خططي', 'My plans')}">${[['habits', 'sprout', L('العادات', 'Habits')], ['challenges', 'trophy', L('التحديات', 'Challenges')], ['programs', 'calendar-days', L('البرامج', 'Plans')]].map(([r, i, l]) => `<a href="#${r}" ${ui.route === r ? 'aria-current="page"' : ''}>${ic(i, 'sm')}<span>${l}</span></a>`).join('')}</nav>`;
 function render(full) {
   if (!ready || dragging) return;
   document.documentElement.dataset.hand = prefs().hand || 'marhey';
@@ -99,7 +102,9 @@ function render(full) {
   else {
     const a = document.activeElement, aid = a && a.id && $('#view').contains(a) ? a.id : null;
     let sel = null; try { if (aid && a.selectionStart != null) sel = [a.selectionStart, a.selectionEnd]; } catch (e) {}
-    $('#view').innerHTML = VIEWS[ui.route]();
+    let html = VIEWS[ui.route]();
+    if (PLAN_ROUTES.includes(ui.route) && !(ui.route === 'programs' && ui.pid)) html = html.replace(/(<div class="bar">[\s\S]*?<\/div>)/, '$1' + planSeg());
+    $('#view').innerHTML = html;
     AFTER[ui.route]?.();
     if (aid) { const n = document.getElementById(aid); if (n) { n.focus(); try { sel && n.setSelectionRange(...sel); } catch (e) {} } }
   }
@@ -131,44 +136,45 @@ function dueReminders() {
   return [...hs, ...ts, ...ps];
 }
 function vToday() {
-  const { t, k, hs, hd, planned, doneN, p } = todayNums(), pr = prefs(), tn = taskNums(k);
-  const streak = Math.max(0, ...hs.map(h => H.curStreak(h, hd)));
-  const activeC = chals().filter(c => H.chal(c).state === 'active').length;
-  const jd = entries().filter(e => !e.draft).length;
-  const due = dueReminders();
-  const head = `<section class="dhead">
+  const { t, k, hs, hd, planned, doneN } = todayNums(), pr = prefs(), tn = taskNums(k), hid = new Set(pr.hideHome || []);
+  const due = dueReminders(), waiting = links().filter(l => l.status !== 'done').length;
+  const head = `<section class="dhead slim">
    <div class="brandrow">${art('logo', 'blogo')}<div class="bname"><b class="brand">HabitBloom</b><span dir="ltr">Small steps. Big changes. ${emo('✨')}</span></div>
-    <div class="acts"><a class="ibtn" href="#library" aria-label="${L('مكتبتي', 'My library')}">${ic('bookmark')}</a><button class="ibtn" data-act="bell" aria-label="${L('التذكيرات', 'Reminders')}">${ic('bell')}${due.length ? '<i class="dot-n"></i>' : ''}</button><button class="ibtn" data-go="settings" aria-label="${L('الإعدادات', 'Settings')}">${ic('settings')}</button></div></div>
-   <div class="greet"><div><h1>${greet()}${pr.name ? L('، ', ', ') + '<bdi>' + esc(pr.name) + '</bdi>' : ''}${L('!', '!')} ${emo('💕')}</h1><p>${L('خطوات صغيرة اليوم، تغييرات كبيرة غداً.', 'Small steps today, big changes tomorrow.')}</p><span class="swash"></span></div>${art('vase', 'art vase')}</div></section>`;
+    <div class="acts"><button class="ibtn" data-act="bell" aria-label="${L('التذكيرات', 'Reminders')}">${ic('bell')}${due.length ? '<i class="dot-n"></i>' : ''}</button><button class="ibtn" data-go="settings" aria-label="${L('الإعدادات', 'Settings')}">${ic('settings')}</button></div></div>
+   <div class="greet"><div><h1>${greet()}${pr.name ? L('، ', ', ') + '<bdi>' + esc(pr.name) + '</bdi>' : ''}${L('!', '!')} ${emo('💕')}</h1><p>${esc(I.full(t))}</p>
+    <a class="libchip" href="#library">${ic('headphones', 'sm')}<span>${L('مكتبتي', 'My library')}</span>${waiting ? `<em>${L(`${waiting} تنتظرك`, `${waiting} waiting`)}</em>` : `<em>${L('بودكاست وفيديوهات', 'podcasts & videos')}</em>`}</a></div>${art('vase', 'art vase')}</div></section>`;
   const remind = due.length ? `<div class="remind">${emo('🔔')}<span>${L('حان وقت:', 'Time for:')} <b>${due.map(x => esc(x.name)).join(L('، ', ', '))}</b></span></div>` : '';
-  const progCard = `<div class="card dprog"><div class="spread"><h2>${ic('chart-column')}${L('تقدّم اليوم', "Today's progress")}</h2><span class="datechip">${ic('calendar', 'sm')}${esc(I.short(t))}</span></div>
-   <div class="pp"><div class="pi">${ring(p, 'm hab', `${ic('sprout', planned.length ? 'sm' : '')}${planned.length ? `<b>${pct1(p)}</b>` : ''}`)}<div class="pt"><b>${L('العادات', 'Habits')}</b><span class="num ${planned.length ? '' : 'none'}">${planned.length ? `${doneN} / ${planned.length}` : L('لا شيء بعد', 'None yet')}</span><span class="prog g"><i style="width:${p * 100}%"></i></span></div></div>
-   <div class="pi">${ring(tn.p || 0, 'm tsk', `${ic('check', tn.n ? 'sm' : '')}${tn.n ? `<b>${pct1(tn.p)}</b>` : ''}`)}<div class="pt"><b>${L('المهام', 'Tasks')}</b><span class="num ${tn.n ? '' : 'none'}">${tn.n ? `${tn.d} / ${tn.n}` : L('لا شيء بعد', 'None yet')}</span><span class="prog c"><i style="width:${(tn.p || 0) * 100}%"></i></span></div></div></div></div>`;
-  const stats = `<div class="stats3c"><div class="sc peach">${emo('🔥')}<div><b>${streak}</b><span>${L('أيام السلسلة', 'Day streak')}</span></div></div><a class="sc mint" href="#challenges">${emo('🏆')}<div><b>${activeC}</b><span>${L('تحديات نشطة', 'Active challenges')}</span></div></a><a class="sc lav" href="#journal">${emo('✍️')}<div><b>${jd}</b><span>${L('أيام اليوميات', 'Journal days')}</span></div></a></div>`;
-  /* habits */
-  let hcard;
-  if (!allHabits().length) hcard = `<p class="muted small">${L('لا عادات بعد. ابدأ بعادة واحدة صغيرة.', 'No habits yet. Start with one small habit.')}</p><div class="addrow"><button class="btn sm" data-act="hadd">${ic('plus', 'sm')}${L('أضف عادة', 'Add a habit')}</button></div>`;
-  else if (!planned.length) hcard = `<p class="muted small">${L('لا عادات مجدولة اليوم. استمتع بيوم الراحة!', 'No habits scheduled today. Enjoy the rest!')} ${emo('🌿')}</p>`;
-  else hcard = `<div class="hmini">${planned.slice(0, 4).map(h => hRow(h, t, k, hd)).join('')}</div>${planned.length > 4 ? `<p class="small muted" style="text-align:center">${L(`و${planned.length - 4} عادات أخرى`, `+${planned.length - 4} more`)}</p>` : ''}`;
-  const habitsCard = `<div class="card dsec hab"><div class="spread"><h2>${ic('leaf')}${L('عادات اليوم', "Today's habits")}</h2><a class="more" href="#habits">${L('عرض الكل', 'View all')} ${arrow()}</a></div>${hcard}</div>`;
-  /* tasks */
+  /* everything due today */
+  const pitems = todayProgItems(), pd = pitems.filter(x => x.done).length;
   const od = tasks().filter(x => T.overdue(x, k)).map(x => ({ t: x, k: x.date }));
   const top = [...od, ...tn.l.sort(T.sorter(k)).map(x => ({ t: x, k }))];
-  const tbody = top.length ? `<div class="tmini">${top.slice(0, 4).map(o => tMini(o.t, o.k)).join('')}</div>` : `<p class="muted small">${L('لا مهام لليوم. أضف مهمة صغيرة وابدأ.', 'No tasks for today. Add a small one to begin.')}</p>`;
-  const tasksCard = `<div class="card dsec tsk"><div class="spread"><h2>${ic('clipboard-check')}${L('مهام اليوم', "Today's tasks")}</h2><a class="more" href="#todo">${L('عرض الكل', 'View all')} ${arrow()}</a></div>
-   ${tn.n ? `<div class="tsum"><span><b>${tn.d} / ${tn.n}</b> · ${pct1(tn.p)} ${L('منجزة', 'done')}</span><span class="prog c"><i style="width:${tn.p * 100}%"></i></span></div>` : ''}
-   ${tbody}<button class="btn soft sm addt" data-act="tadd">${ic('plus', 'sm')}${L('أضف مهمة', 'Add task')}</button></div>`;
-  /* focus & gratitude */
+  const parts = [['habits', doneN, planned.length], ['plan', pd, pitems.length], ['tasks', tn.d, tn.n]].filter(x => !hid.has(x[0]));
+  const D = parts.reduce((a, x) => a + x[1], 0), N = parts.reduce((a, x) => a + x[2], 0), P = N ? D / N : 0;
+  const nothing = !allHabits().length && !progs().length && !tasks().length;
+  const prog = nothing ? '' : `<div class="card tprogc">${ring(P, 'm all', N ? `<b>${Math.round(P * 100)}%</b>` : ic('sprout'))}<div class="tpt"><h2>${N && D === N ? L('أنجزت كل شيء اليوم!', 'All done today!') + ' ' + emo('🎉') : L('تقدّم اليوم', "Today's progress")}</h2><span class="muted small">${N ? L(`${D} من ${N} منجزة`, `${D} of ${N} done`) : L('لا شيء مخطط لليوم', 'Nothing planned today')}</span>
+   <div class="tmc">${parts.filter(x => x[2]).map(([key, d, n]) => `<span><b>${d}/${n}</b>${{ habits: L('عادات', 'habits'), plan: L('برامج', 'plans'), tasks: L('مهام', 'tasks') }[key]}</span>`).join('')}</div></div></div>`;
   const f = pr.focus && pr.focus.k === k ? pr.focus : null, ft = f?.tid ? getT(f.tid) : null;
   const fText = ft ? ft.name : f?.text, fk = ft ? T.focusKey(ft, k) : null, fDone = ft ? !!ft.done[fk] : !!f?.done;
-  const focus = `<div class="card focus"><h3>${emo('⭐')} ${L('تركيز اليوم', "Today's focus")} ${emo('✨')}</h3><p class="small">${L('أولويتي اليوم:', 'My priority today:')}</p>
+  const focus = `<div class="card focus"><h3>${emo('⭐')} ${L('أولوية اليوم', "Today's priority")}</h3>
    ${fText ? `<div class="fbox ${fDone ? 'done' : ''}"><span class="ft">${ic('target', 'sm')}<span>${esc(fText)}</span></span><button class="fgo" data-act="${ft ? 'tchk' : 'focusdone'}" ${ft ? `data-id="${esc(ft.id)}" data-k="${fk}"` : ''} aria-pressed="${fDone}" aria-label="${fDone ? L('تراجع', 'Undo') : L('تمّت', 'Done')}">${ic(fDone ? 'check' : 'arrow-right')}</button></div>
    <button class="linkb" data-act="focus">${ic('pencil', 'sm')}${L('غيّر الأولوية', 'Change')}</button>`
    : `<button class="fbox empty" data-act="focus"><span class="ft">${ic('target', 'sm')}<span>${L('اختر أهم شيء اليوم', 'Pick the one thing that matters')}</span></span><span class="fgo">${ic('plus')}</span></button>`}</div>`;
-  const je = S.journal[k], g1 = je?.grat?.find(Boolean);
-  const grat = `<div class="card gratc"><h3>${emo('💜')} ${L('لحظة امتنان', 'A moment of gratitude')}</h3><p class="small">${g1 ? L('اليوم أنا ممتنّ لـ: ', 'Today I am grateful for: ') + `<b class="hand">${esc(g1)}</b>` : L('ما الذي جعلك تبتسم اليوم؟', 'What made you smile today?')}</p><a class="btn soft sm" href="#journal">${L('اكتب في يومياتك', 'Write in your journal')} ${arrow()}</a></div>`;
-  const hid = new Set(pr.hideHome || []), sh = (key, html) => hid.has(key) ? '' : html;
-  return head + remind + progCard + sh('stats', stats) + sh('habits', habitsCard) + sh('tasks', tasksCard) + sh('plan', planCard()) + (hid.has('focus') && hid.has('grat') ? '' : `<div class="duo ${hid.has('focus') || hid.has('grat') ? 'one' : ''}">${sh('focus', focus)}${sh('grat', grat)}</div>`) + sh('lib', libCard()) + `<button class="linkb homecust" data-go="settings">${ic('settings', 'sm')}${L('خصّص الصفحة الرئيسية', 'Customize Home')}</button>` + localNote();
+  const sec = (key, icon, title, d, n, link, body, extra = '') => hid.has(key) ? '' : `<details class="card tsec" data-sec="${key}" ${ui.fold?.[key] ? '' : 'open'}><summary><span class="tsh">${icon}<b>${title}</b>${n ? `<em class="${d === n ? 'ok' : ''}">${d}/${n}</em>` : ''}</span><span class="tsm">${ic('chevron-down', 'sm')}</span></summary><div class="tsb">${body}${extra}${link}</div></details>`;
+  const more = (href, l) => `<a class="more" href="${href}">${l} ${arrow()}</a>`;
+  let body = '';
+  if (nothing) body = `<div class="card welcome">${art('mug', 'art')}<h2>${L('لنبدأ يومك الأول', "Let's start your first day")}</h2><p class="small muted">${L('كل ما عليك اليوم يظهر هنا في قائمة واحدة: عاداتك، وورد برامجك، ومهامك.', 'Everything for today shows up here in one list: habits, plan items and tasks.')}</p>
+   <div class="wbtns"><button class="btn sm" data-act="hadd">${ic('sprout', 'sm')}${L('أضف عادة', 'Add a habit')}</button><button class="btn soft sm" data-act="padd">${ic('calendar-days', 'sm')}${L('أنشئ برنامجاً', 'Create a plan')}</button><button class="btn soft sm" data-act="tadd">${ic('check', 'sm')}${L('أضف مهمة', 'Add a task')}</button></div></div>`;
+  else {
+    body += sec('habits', ic('sprout'), L('العادات', 'Habits'), doneN, planned.length, more('#habits', L('كل العادات', 'All habits')),
+      planned.length ? `<div class="hmini">${planned.map(h => hRow(h, t, k, hd)).join('')}</div>` : `<p class="muted small">${allHabits().length ? L('لا عادات مجدولة اليوم. يوم راحة!', 'No habits scheduled today. Rest day!') + ' ' + emo('🌿') : L('لا عادات بعد.', 'No habits yet.')} <button class="linkb" data-act="hadd">${ic('plus', 'sm')}${L('أضف عادة', 'Add a habit')}</button></p>`);
+    body += progs().length ? sec('plan', ic('calendar-days'), L('البرامج', 'Plans'), pd, pitems.length, more('#programs', L('كل البرامج', 'All plans')),
+      pitems.length ? `<div class="plist">${pitems.map(x => pItemRow(x.p, x.it, x.k, { home: 1 })).join('')}</div>` : `<p class="muted small">${L('لا شيء في برامجك اليوم.', 'Nothing in your plans today.')}</p>`) : '';
+    body += sec('tasks', ic('square-check-big'), L('المهام', 'Tasks'), tn.d, tn.n, more('#todo', L('كل المهام', 'All tasks')),
+      top.length ? `<div class="tmini">${top.map(o => tMini(o.t, o.k)).join('')}</div>` : `<p class="muted small">${L('لا مهام لليوم.', 'No tasks for today.')}</p>`, `<button class="btn soft sm addt" data-act="tadd">${ic('plus', 'sm')}${L('أضف مهمة', 'Add task')}</button>`);
+  }
+  const je = S.journal[k], jdone = je && !je.draft;
+  const jline = hid.has('journal') ? '' : `<a class="card jline ${jdone ? 'done' : ''}" href="#journal">${emo(jdone ? '📔' : '✍️')}<span><b>${jdone ? L('كتبت يومياتك اليوم', 'You wrote today’s entry') : L('كيف كان يومك؟', 'How was your day?')}</b><small>${jdone ? L('افتحها لتضيف أو تعدّل', 'Open it to add or edit') : L('اكتب سطراً أو سجّل بصوتك', 'Write a line or record your voice')}</small></span>${arrow()}</a>`;
+  return head + remind + prog + (hid.has('focus') || nothing ? '' : focus) + body + jline + `<button class="linkb homecust" data-go="settings">${ic('settings', 'sm')}${L('خصّص الصفحة الرئيسية', 'Customize Home')}</button>` + localNote();
 }
 function hRow(h, t, k, hd) {
   const v = H.val(h, k), tg = H.target(h), done = H.isDone(h, k);
@@ -186,7 +192,7 @@ function tMini(t, k) {
 /* ================= HABITS (full list) ================= */
 function vHabits() {
   const { t, k, hs, hd, planned, doneN } = todayNums(), isHard = !!hd[k];
-  const head = bar(`${L('عاداتي', 'My habits')} ${emo('🌱')}`, `<a class="ibtn flip" href="#today" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</a>`, `<button class="ibtn" data-act="cal" aria-label="${L('التقويم', 'Calendar')}">${ic('calendar-days')}</button>`);
+  const head = bar(`${L('عاداتي', 'My habits')} ${emo('🌱')}`, `<button class="ibtn" data-act="hadd" aria-label="${L('عادة جديدة', 'New habit')}">${ic('plus')}</button>`, `<button class="ibtn" data-act="cal" aria-label="${L('التقويم', 'Calendar')}">${ic('calendar-days')}</button>`);
   if (!allHabits().length) return head + `<div class="card empty">${art('mug')}<h2>${L('ابدأ بعادة واحدة صغيرة', 'Start with one small habit')}</h2><p>${L('العادات الكبيرة تبدأ صغيرة. أضف عادة، واضغط دائرتها كل يوم تنجزها فيه.', 'Big habits start small. Add one and tap its circle each day you do it.')}</p><button class="btn" data-act="hadd">${ic('plus', 'sm')}${L('أضف أول عادة', 'Add your first habit')}</button></div>`;
   const pri = hs.filter(h => h.priority);
   const hardCard = `<div class="card hard ${isHard ? 'on' : ''}">${emo('🌿')}<div class="tx"><b>${L('اليوم أحتاج الحد الأدنى فقط', 'Today, I just need the minimum')}</b><span>${isHard ? (pri.length ? L('تبقى عادات الأولوية فقط، والباقي لا يكسر سلسلتك.', 'Only priority habits count today; the rest won\'t break streaks.') : L('لم تحدّد عادة أولوية بعد: افتح عادة وفعّل «أولوية في اليوم الصعب».', 'No priority habit yet: edit one and turn on "Priority on hard days".')) : L('يوم ثقيل؟ حافظ على الاستمرارية بأقل جهد.', 'Heavy day? Keep the thread going with less.')}</span></div><button class="switch" role="switch" aria-checked="${isHard}" data-act="hard" aria-label="${L('وضع اليوم الصعب', 'Hard day mode')}"></button></div>`;
@@ -526,7 +532,7 @@ function vPrograms() {
   if (ui.pid && !p) ui.pid = null;
   if (p) return vProgram(p);
   const kinds = PKINDS(), ps = ui.pk === 'all' ? all : all.filter(x => x.kind === ui.pk);
-  const head = bar(L('برامجي', 'My plans'), `<a class="ibtn flip" href="#today" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</a>`, `<button class="ibtn plus" data-act="padd" aria-label="${L('برنامج جديد', 'New plan')}">${ic('plus')}</button>`)
+  const head = bar(L('برامجي', 'My plans'), '<span></span>', `<button class="ibtn plus" data-act="padd" aria-label="${L('برنامج جديد', 'New plan')}">${ic('plus')}</button>`)
     + `<section class="phero">${pArt('hero', 'ph')}<p class="bubble">${L('برامج صغيرة لأهداف كبيرة', 'Small plans for big goals')} ${ic('heart', 'sm')}</p></section>`;
   const pills = all.length ? `<div class="tpills">${['all', ...Object.keys(kinds)].map(k => `<button data-act="pk" data-v="${k}" aria-pressed="${ui.pk === k}">${k === 'all' ? L('الكل', 'All') : esc(kinds[k].n)}</button>`).join('')}</div>` : '';
   const cards = ps.map(x => {
@@ -896,12 +902,14 @@ const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); return
 
 /* ================= INSIGHTS ================= */
 function vInsights() {
-  const head = bar(L('الإحصاءات', 'Insights'), '<span></span>', `<button class="ibtn" data-act="cal" aria-label="${L('التقويم', 'Calendar')}">${ic('calendar-days')}</button>`);
-  if (isEmpty()) return head + `<div class="card empty">${art('openbook')}<p>${L('ستظهر رسومك البيانية بعد أن تسجّل أول عادة أو مهمة أو تدوينة.', 'Your charts appear once you log your first habit, task or entry.')}</p></div>`;
+  const k0 = H.tk(), hs0 = habits(), streak0 = Math.max(0, ...hs0.map(h => H.curStreak(h, hard()))), activeC0 = chals().filter(c => H.chal(c).state === 'active').length, jd0 = entries().filter(e => !e.draft).length;
+  const tiles = `<div class="stats3c"><div class="sc peach">${emo('🔥')}<div><b>${streak0}</b><span>${L('أيام السلسلة', 'Day streak')}</span></div></div><a class="sc mint" href="#challenges">${emo('🏆')}<div><b>${activeC0}</b><span>${L('تحديات نشطة', 'Active challenges')}</span></div></a><a class="sc lav" href="#journal">${emo('✍️')}<div><b>${jd0}</b><span>${L('أيام اليوميات', 'Journal days')}</span></div></a></div>`;
+  const head = bar(L('تقدّمي', 'My progress'), '<span></span>', `<button class="ibtn" data-act="cal" aria-label="${L('التقويم', 'Calendar')}">${ic('calendar-days')}</button>`);
+  if (isEmpty()) return head + tiles + `<div class="card empty">${art('openbook')}<p>${L('ستظهر رسومك البيانية بعد أن تسجّل أول عادة أو مهمة أو تدوينة.', 'Your charts appear once you log your first habit, task or entry.')}</p></div>`;
   const tabs = `<div class="pills itabs">${[['overview', L('عامة', 'Overview')], ['habits', L('العادات', 'Habits')], ['tasks', L('المهام', 'Tasks')], ['journal', L('اليوميات', 'Journal')], ['challenges', L('التحديات', 'Challenges')]].map(([v, l]) => `<button data-act="itab" data-v="${v}" aria-pressed="${ui.itab === v}">${l}</button>`).join('')}</div>`;
   const range = `<div class="pills rng">${[['week', L('هذا الأسبوع', 'This week')], ['month', L('هذا الشهر', 'This month')], ['year', L('هذه السنة', 'This year')]].map(([v, l]) => `<button data-act="range" data-v="${v}" aria-pressed="${ui.range === v}">${l}</button>`).join('')}</div>`;
   const f = { overview: insOverview, habits: insHabits, tasks: insTasks, journal: insJournal, challenges: insChallenges }[ui.itab] || insOverview;
-  return head + tabs + (['overview', 'journal'].includes(ui.itab) ? range : '') + f();
+  return head + tiles + tabs + (['overview', 'journal'].includes(ui.itab) ? range : '') + f();
 }
 const tile = (e, n, l, cls = '') => `<div class="card tile ${cls}">${e}<div><b>${n}</b><span>${l}</span></div></div>`;
 function vsLine(cur, prev) {
@@ -1002,7 +1010,7 @@ function vSettings() {
    <div class="field"><span>${L('خط اليوميات', 'Journal font')}</span><div class="pills hands">${[['ruqaa', 'خط الرقعة', 'Ruqaa'], ['marhey', 'خط عفوي', 'Casual'], ['none', 'خط عادي', 'Plain']].map(([v, ar, en]) => `<button data-act="hand" data-v="${v}" data-hand-demo="${v}" aria-pressed="${(p.hand || 'marhey') === v}">${L(ar, en)}</button>`).join('')}</div></div>
    <label class="field"><span>${L('لهجة التسجيل الصوتي', 'Voice journal dialect')}</span><select id="p-dialect">${Voice.DIALECTS.map(o => `<option value="${o.v}" ${(p.dialect || 'ma') === o.v ? 'selected' : ''}>${esc(L(o.ar, o.en))}</option>`).join('')}</select></label></div>
   <div class="card" style="display:grid;gap:10px"><h2>${emo('🏡')} ${L('الصفحة الرئيسية', 'Home screen')}</h2><p class="small muted">${L('اختر البطاقات التي تظهر في الرئيسية.', 'Choose which cards appear on Home.')}</p>
-   ${[['stats', L('السلسلة والتحديات واليوميات', 'Streak, challenges & journal')], ['habits', L('عادات اليوم', "Today's habits")], ['tasks', L('مهام اليوم', "Today's tasks")], ['plan', L('برنامج اليوم', "Today's plan")], ['focus', L('تركيز اليوم', "Today's focus")], ['grat', L('لحظة امتنان', 'A moment of gratitude')], ['lib', L('مكتبتي', 'My library')]].map(([v, l]) => { const on = !(p.hideHome || []).includes(v); return `<div class="toggle"><b>${l}</b><button class="switch" role="switch" aria-checked="${on}" data-act="hometog" data-v="${v}" aria-label="${esc(l)}"></button></div>`; }).join('')}</div>
+   ${[['focus', L('أولوية اليوم', "Today's priority")], ['habits', L('العادات', 'Habits')], ['plan', L('البرامج', 'Plans')], ['tasks', L('المهام', 'Tasks')], ['journal', L('سطر اليوميات', 'Journal line')]].map(([v, l]) => { const on = !(p.hideHome || []).includes(v); return `<div class="toggle"><b>${l}</b><button class="switch" role="switch" aria-checked="${on}" data-act="hometog" data-v="${v}" aria-label="${esc(l)}"></button></div>`; }).join('')}</div>
   <div class="card" style="display:grid;gap:12px"><h2>${emo('🔒')} ${L('الخصوصية', 'Privacy')}</h2>
    <div class="toggle"><div><b>${L('قفل اليوميات برمز سرّي', 'Lock journal with a PIN')}</b><p class="small muted">${L('يُطلب عند فتح اليوميات. هو قفل للشاشة وليس تشفيراً.', 'Asked when you open the journal. A screen lock, not encryption.')}</p></div><button class="switch" role="switch" aria-checked="${!!p.pinHash}" data-act="${p.pinHash ? 'pinremove' : 'pinset'}" aria-label="PIN"></button></div>
    ${p.pinHash ? `<button class="btn soft sm" data-act="pinset">${L('تغيير الرمز', 'Change PIN')}</button>` : ''}
@@ -1773,6 +1781,7 @@ document.addEventListener('input', e => {
   else if (t.closest?.('#cform')) updEnd();
   else if (t.closest?.('.qf')) qCalc();
 });
+document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.tsec')) { ui.fold = { ...(ui.fold || {}), [d.dataset.sec]: !d.open }; } }, true);
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'p-name') { setPrefs({ name: t.value.trim() }); toast(L('حُفظ الاسم', 'Name saved')); }
