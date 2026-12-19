@@ -1,10 +1,11 @@
 /* HabitBloom service worker: keeps the app working offline. Bump VERSION after changing any file. */
-const VERSION = 'hb-v14';
+const VERSION = 'hb-v15';
 const SHELL = [
   './',
   './app.css',
   './app.js',
   './quran.js',
+  './img/p/quran.webp',
   './i18n.js',
   './icons.js',
   './img/apple-touch-icon.png',

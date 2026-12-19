@@ -484,7 +484,7 @@ function todayProgItems() {
   progs().filter(p => p.active).forEach(p => p.kind === 'quran' ? qItems(p, k).forEach(it => out.push({ p, it: { ...it, time: p.q?.time || '' }, k, done: !!p.done[k]?.[it.id] })) : itemsOn(p, t.getDay()).slice().sort((a, b) => mealOrder(a) - mealOrder(b) || (a.time || '').localeCompare(b.time || '')).forEach(it => out.push({ p, it, k, done: !!p.done[k]?.[it.id] })));
   return out;
 }
-const PART = { hero: 'p/hero', new: 'p/new', shop: 'p/shop', plan: 'p/plan', cal: 'p/calendar', sport: 'p/sport', cook: 'p/cook', study: 'p/study', other: 'p/other', quran: 'ic/quran' };
+const PART = { hero: 'p/hero', new: 'p/new', shop: 'p/shop', plan: 'p/plan', cal: 'p/calendar', sport: 'p/sport', cook: 'p/cook', study: 'p/study', other: 'p/other', quran: 'p/quran' };
 const pArt = (k, cls = '') => `<img class="part ${cls}" src="img/${PART[k] || PART.other}.webp" alt="">`;
 const PQUOTE = () => ({
   sport: L('أنت أقرب لنسخة أكثر صحة ونشاطاً', 'You are closer to a healthier, more active you'),
@@ -652,7 +652,7 @@ function vQuran(p) {
   const st = QP.stats(q, k), dy = QP.day(q, k), items = qItems(p, k), dn = p.done[k] || {}, ar = I.lang === 'ar';
   const num = x => x >= 10 ? Math.round(x) : Math.round(x * 10) / 10;
   const head = bar(esc(p.name), `<button class="ibtn flip" data-act="pback" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</button>`, `<span class="row"><button class="ibtn" data-act="pedit" data-id="${esc(p.id)}" aria-label="${L('تعديل', 'Edit')}">${ic('pencil')}</button><button class="ibtn" data-act="pset" data-id="${esc(p.id)}" aria-label="${L('إعدادات البرنامج', 'Plan settings')}">${ic('settings')}</button></span>`);
-  const hero = `<section class="card qhero" style="--fc:${esc(p.color)}"><div class="qh1">${pIc('quran')}<div><b>${esc(q.label)}</b><span class="small muted">${p.active ? '' : L('متوقف · ', 'Paused · ')}${L(`حُفظت ${st.pos} من ${st.n} آية`, `${st.pos} of ${st.n} ayat memorised`)}</span></div><em>${pct(st.done)}</em></div>
+  const hero = `<section class="card qhero" style="--fc:${esc(p.color)}"><div class="qh1">${pArt('quran', 'qart')}<div><b>${esc(q.label)}</b><span class="small muted">${p.active ? '' : L('متوقف · ', 'Paused · ')}${L(`حُفظت ${st.pos} من ${st.n} آية`, `${st.pos} of ${st.n} ayat memorised`)}</span></div><em>${pct(st.done)}</em></div>
    <span class="prog g"><i style="width:${st.done * 100}%"></i></span>
    <div class="qchips">${st.finished ? `<span>${emo('🎉')} ${L('اكتمل الحفظ بحمد الله', 'All memorised, alhamdulillah')}</span>` : `<span>${emo('📅')} ${L('الختم', 'Finish')}: ${esc(qDate(q.end))}</span><span>${emo('📖')} ${L(`≈ ${num(st.perDay)} آية يومياً`, `≈ ${num(st.perDay)} ayat a day`)}</span><span>${L(`${st.daysLeft} يوم حفظ متبقٍّ`, `${st.daysLeft} days left`)}</span>`}<span>${q.rw === 'warsh' ? L('رواية ورش', 'Warsh') : L('رواية حفص', 'Hafs')}</span></div>
    <p class="qquote">${esc(PQUOTE().quran)} ${ic('heart', 'sm')}</p></section>`;

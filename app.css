@@ -976,3 +976,6 @@ textarea.whybox{min-height:120px;resize:vertical;line-height:1.7;font-size:16px;
 .pdelb{margin-top:6px;opacity:.9}
 .qmodes{display:grid!important;grid-template-columns:1fr 1fr;gap:6px}
 .ktiles img.part[src*="ic/quran"],.pkinds img.part[src*="ic/quran"]{padding:0}
+.qh1{grid-template-columns:110px minmax(0,1fr) auto}
+.qh1 .qart{width:110px;height:100px;object-fit:contain}
+.pkinds.sm{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px}.pkinds.sm span{font-size:12px;white-space:nowrap}
