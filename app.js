@@ -591,13 +591,14 @@ function qItems(p, k) {
   return out;
 }
 function qFields(q) {
-  const def = { mode: 's', s1: 2, s2: 2, h1: 1, h2: 2, c: [2, 1, 2, 286], rev: false, start: H.tk(), end: '', days: [6, 0, 1, 2, 3], fix: 4, time: '' };
-  const D = QD, v = q ? { ...def, ...(q.sc || {}), start: q.start, end: q.end, days: q.days || def.days, fix: q.fix ?? -1, time: q.time || '' } : def;
+  const def = { rw: 'warsh', mode: 's', s1: 2, s2: 2, h1: 1, h2: 2, c: [2, 1, 2, 286], rev: false, start: H.tk(), end: '', days: [6, 0, 1, 2, 3], fix: 4, time: '' };
+  const D = QD, v = q ? { ...def, ...(q.sc || {}), rw: q.rw || 'hafs', start: q.start, end: q.end, days: q.days || def.days, fix: q.fix ?? -1, time: q.time || '' } : def;
   const lock = !!(q && q.pos > 0), dis = lock ? 'disabled' : '';
   const sOpt = sel => D.n.map((n, i) => `<option value="${i + 1}" ${+sel === i + 1 ? 'selected' : ''}>${i + 1}. ${esc(L(n, D.e[i]))}</option>`).join('');
   const hOpt = sel => [...Array(60)].map((_, i) => `<option value="${i + 1}" ${+sel === i + 1 ? 'selected' : ''}>${L('الحزب', 'Hizb')} ${i + 1}</option>`).join('');
   const modes = [['s', L('سورة أو سور', 'Surah(s)')], ['h', L('أحزاب', 'Ahzab')], ['all', L('القرآن كاملاً', 'Whole Quran')], ['c', L('مقطع محدد', 'A passage')]];
   return `<div class="qf" data-qm="${esc(v.mode)}">
+  <div class="field"><span>${L('الرواية', 'Riwaya')} <small class="muted">${L('(لترقيم الآيات وحدود الأحزاب كما في مصحفك)', '(ayah numbers and ahzab as in your mushaf)')}</small></span><div class="pills">${[['warsh', L('ورش عن نافع', 'Warsh')], ['hafs', L('حفص عن عاصم', 'Hafs')]].map(([r, l]) => `<label><input type="radio" name="qrw" value="${r}" ${v.rw === r ? 'checked' : ''} ${dis}><span>${l}</span></label>`).join('')}</div></div>
   <div class="field"><span>${L('ماذا تريد أن تحفظ؟', 'What do you want to memorise?')}</span><div class="pills qmodes">${modes.map(([m, l]) => `<label><input type="radio" name="qmode" value="${m}" ${v.mode === m ? 'checked' : ''} ${dis}><span>${l}</span></label>`).join('')}</div></div>
   <div class="qg m-s two"><label class="field"><span>${L('من سورة', 'From surah')}</span><select id="q-s1" ${dis}>${sOpt(v.s1)}</select></label><label class="field"><span>${L('إلى سورة', 'To surah')}</span><select id="q-s2" ${dis}>${sOpt(v.s2)}</select></label></div>
   <div class="qg m-h two"><label class="field"><span>${L('من', 'From')}</span><select id="q-h1" ${dis}>${hOpt(v.h1)}</select></label><label class="field"><span>${L('إلى', 'To')}</span><select id="q-h2" ${dis}>${hOpt(v.h2)}</select></label></div>
@@ -617,11 +618,12 @@ function qRead() {
   const f = $('.qf'); if (!f) return null;
   const g = id => $(id)?.value, mode = document.querySelector('[name=qmode]:checked')?.value || 's';
   const sc = { mode, s1: +g('#q-s1'), s2: +g('#q-s2'), h1: +g('#q-h1'), h2: +g('#q-h2'), c: [+g('#q-c1'), Math.max(1, +g('#q-ca1') || 1), +g('#q-c2'), Math.max(1, +g('#q-ca2') || 1)], rev: !!$('#q-rev')?.checked };
-  sc.c[1] = Math.min(sc.c[1], QD.c[sc.c[0] - 1]); sc.c[3] = Math.min(sc.c[3], QD.c[sc.c[2] - 1]);
+  const rw = document.querySelector('[name=qrw]:checked')?.value || 'hafs', cs = QP.counts(rw);
+  sc.c[1] = Math.min(sc.c[1], cs[sc.c[0] - 1]); sc.c[3] = Math.min(sc.c[3], cs[sc.c[2] - 1]);
   const start = g('#q-start') || H.tk(), mon = +g('#q-mon');
   let end = g('#q-end'); if (!end && mon > 0) end = H.key(H.add(H.parse(start), Math.round(mon * 30.44) - 1));
   const days = [...document.querySelectorAll('[name=qday]:checked')].map(x => +x.value), fix = +g('#q-fix');
-  return { sc, seg: QP.build({ ...sc, s1: sc.c && mode === 'c' ? sc.c[0] : sc.s1, a1: sc.c[1], s2: mode === 'c' ? sc.c[2] : sc.s2, a2: sc.c[3] }), start, end: end || '', days: days.filter(d => d !== fix), fix, time: g('#q-time') || '' };
+  return { sc, rw, seg: QP.build({ ...sc, s1: sc.c && mode === 'c' ? sc.c[0] : sc.s1, a1: sc.c[1], s2: mode === 'c' ? sc.c[2] : sc.s2, a2: sc.c[3] }, rw), start, end: end || '', days: days.filter(d => d !== fix), fix, time: g('#q-time') || '' };
 }
 function qLabel(sc) {
   const n = s => L(QD.n[s - 1], QD.e[s - 1]), r = sc.rev ? L(' (من الآخر)', ' (from the end)') : '';
@@ -637,10 +639,10 @@ function qCalc() {
   const r = qRead(), old = ui.screen?.arg ? getP(ui.screen.arg)?.q : null;
   if (!r.end || r.end < r.start) { box.innerHTML = `<span class="warn">${L('حدّد مدة أو تاريخ ختم بعد تاريخ البدء.', 'Set a duration or a finish date after the start.')}</span>`; return; }
   if (!r.days.length) { box.innerHTML = `<span class="warn">${L('اختر يوم حفظ واحداً على الأقل.', 'Pick at least one memorisation day.')}</span>`; return; }
-  const q = { ...(old || {}), seg: old?.pos > 0 ? old.seg : r.seg, start: old?.pos > 0 ? old.start : r.start, end: r.end, days: r.days, fix: r.fix, pos: old?.pos || 0, log: old?.log || {} };
+  const q = { ...(old || {}), rw: old?.pos > 0 ? old.rw : r.rw, seg: old?.pos > 0 ? old.seg : r.seg, start: old?.pos > 0 ? old.start : r.start, end: r.end, days: r.days, fix: r.fix, pos: old?.pos || 0, log: old?.log || {} };
   const { n, W } = QP.seq(q), from = old?.pos > 0 && H.tk() > q.start ? H.tk() : q.start, d = QP.memoDays(q, from, q.end), left = n - q.pos;
   const per = d ? left / d : 0, wpd = d ? (W - QP.seq(q).cum[q.pos]) / d : 0, num = x => x >= 10 ? Math.round(x) : Math.round(x * 10) / 10;
-  box.innerHTML = `<b>${esc(old?.label || qLabel(r.sc))}</b><span>${L(`${n} آية · ${W} كلمة`, `${n} ayat · ${W} words`)}</span>
+  box.innerHTML = `<b>${esc(old?.label || qLabel(r.sc))}</b><span>${L(`${n} آية · ${W} كلمة · ${q.rw === 'warsh' ? 'رواية ورش' : 'رواية حفص'}`, `${n} ayat · ${W} words · ${q.rw === 'warsh' ? 'Warsh' : 'Hafs'}`)}</span>
    <span>${emo('📖')} ${L(`≈ ${num(per)} آية يومياً (${Math.round(wpd)} كلمة تقريباً)`, `≈ ${num(per)} ayat a day (about ${Math.round(wpd)} words)`)}</span>
    <span>${emo('📅')} ${L(`${d} يوم حفظ · الختم ${qDate(q.end)}`, `${d} memorisation days · finish ${qDate(q.end)}`)}</span>
    <small class="muted">${L('يُقسَّم الحفظ حسب طول الآيات، فيحمل كل يوم مقداراً متقارباً.', 'Portions follow ayah length, so every day carries a similar amount.')}</small>`;
@@ -652,7 +654,7 @@ function vQuran(p) {
   const head = bar(esc(p.name), `<button class="ibtn flip" data-act="pback" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</button>`, `<span class="row"><button class="ibtn" data-act="pedit" data-id="${esc(p.id)}" aria-label="${L('تعديل', 'Edit')}">${ic('pencil')}</button><button class="ibtn" data-act="pset" data-id="${esc(p.id)}" aria-label="${L('إعدادات البرنامج', 'Plan settings')}">${ic('settings')}</button></span>`);
   const hero = `<section class="card qhero" style="--fc:${esc(p.color)}"><div class="qh1">${pIc('quran')}<div><b>${esc(q.label)}</b><span class="small muted">${p.active ? '' : L('متوقف · ', 'Paused · ')}${L(`حُفظت ${st.pos} من ${st.n} آية`, `${st.pos} of ${st.n} ayat memorised`)}</span></div><em>${pct(st.done)}</em></div>
    <span class="prog g"><i style="width:${st.done * 100}%"></i></span>
-   <div class="qchips">${st.finished ? `<span>${emo('🎉')} ${L('اكتمل الحفظ بحمد الله', 'All memorised, alhamdulillah')}</span>` : `<span>${emo('📅')} ${L('الختم', 'Finish')}: ${esc(qDate(q.end))}</span><span>${emo('📖')} ${L(`≈ ${num(st.perDay)} آية يومياً`, `≈ ${num(st.perDay)} ayat a day`)}</span><span>${L(`${st.daysLeft} يوم حفظ متبقٍّ`, `${st.daysLeft} days left`)}</span>`}</div>
+   <div class="qchips">${st.finished ? `<span>${emo('🎉')} ${L('اكتمل الحفظ بحمد الله', 'All memorised, alhamdulillah')}</span>` : `<span>${emo('📅')} ${L('الختم', 'Finish')}: ${esc(qDate(q.end))}</span><span>${emo('📖')} ${L(`≈ ${num(st.perDay)} آية يومياً`, `≈ ${num(st.perDay)} ayat a day`)}</span><span>${L(`${st.daysLeft} يوم حفظ متبقٍّ`, `${st.daysLeft} days left`)}</span>`}<span>${q.rw === 'warsh' ? L('رواية ورش', 'Warsh') : L('رواية حفص', 'Hafs')}</span></div>
    <p class="qquote">${esc(PQUOTE().quran)} ${ic('heart', 'sm')}</p></section>`;
   const tag = k < q.start ? L(`يبدأ ${qDate(q.start)}`, `Starts ${qDate(q.start)}`) : dy.rest ? L('يوم راحة', 'Rest day') : dy.fix ? L('يوم تثبيت', 'Consolidation day') : L('يوم حفظ', 'Memorisation day');
   const lg = q.log?.[k], grade = lg && dn.n ? `<div class="qgrade"><span class="small">${L('كيف كان حفظك اليوم؟', 'How did it go?')}</span><div class="pills">${[['e', L('متقن', 'Solid')], ['m', L('متوسط', 'Okay')], ['w', L('يحتاج إعادة', 'Needs work')]].map(([g, l]) => `<button data-act="qgrade" data-id="${esc(p.id)}" data-v="${g}" aria-pressed="${lg.g === g}">${l}</button>`).join('')}</div></div>` : '';
@@ -672,7 +674,7 @@ function qSubmit(old, name, color) {
   if (!r.end || r.end < r.start) { toast(L('حدّد مدة أو تاريخ ختم بعد تاريخ البدء', 'Set a duration or a finish date after the start')); $('#q-mon')?.focus(); return; }
   if (!r.days.length) { toast(L('اختر يوم حفظ واحداً على الأقل', 'Pick at least one memorisation day')); return; }
   const lock = old?.q?.pos > 0, label = lock ? old.q.label : qLabel(r.sc);
-  const q = { ...(old?.q || { pos: 0, log: {} }), ...(lock ? {} : { seg: r.seg, sc: r.sc, label, start: r.start }), end: r.end, days: r.days, fix: r.fix, time: r.time };
+  const q = { ...(old?.q || { pos: 0, log: {} }), ...(lock ? {} : { rw: r.rw, seg: r.seg, sc: r.sc, label, start: r.start }), end: r.end, days: r.days, fix: r.fix, time: r.time };
   if (!QP.memoDays(q, q.start, q.end)) { toast(L('لا يوجد يوم حفظ بين البدء والختم', 'No memorisation day between start and finish')); return; }
   name = name || label;
   if (old) { St.put('programs', { ...S.programs[old.id], name, color, q }); closeScreen(); render(true); toast(L('حُفظ البرنامج وأُعيد توزيع الورد', 'Plan saved and portions redistributed')); return; }
