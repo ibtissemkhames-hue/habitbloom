@@ -302,11 +302,34 @@ const fIc = n => `<img class="ici" src="img/ic/${FICONS.includes(n) ? n : 'book'
 const LTYPES = () => ({
   video: { ic: 'video', n: L('فيديو', 'Video'), go: L('شاهد', 'Watch'), c: '#D9573F', bg: '#FDE3DC' },
   podcast: { ic: 'headphones', n: L('بودكاست', 'Podcast'), go: L('استمع', 'Listen'), c: '#8E6CC0', bg: '#EEE6F7' },
+  book: { ic: 'book-open', n: L('كتاب PDF', 'PDF book'), go: L('اقرأ', 'Read'), c: '#B7791F', bg: '#FBEFD5' },
   article: { ic: 'file-text', n: L('مقال', 'Article'), go: L('اقرأ', 'Read'), c: '#2F9572', bg: '#DCF0E5' },
   other: { ic: 'link', n: L('رابط', 'Link'), go: L('افتح', 'Open'), c: '#4F86C2', bg: '#E1ECF8' }
 });
 const LN = o => ({ url: '', title: '', note: '', folder: '', type: 'other', yt: '', host: '', status: 'later', fav: false, added: 0, doneAt: 0, ...o });
 const links = () => Object.values(S.links || {}).filter(l => l && l.url).map(LN);
+/* PDF files: artifact → assets capability; installed app → IndexedDB on this device */
+const isFile = l => !!l?.file;
+const fsize = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const LIDB = {
+  db: null,
+  open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open('hb-files', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); },
+  async run(m, ...a) { const d = await this.open(); return new Promise((ok, no) => { const t = d.transaction('f', m === 'get' ? 'readonly' : 'readwrite'), q = t.objectStore('f')[m](...a); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); }
+};
+let assetsNs;
+const getAssets = async () => { if (assetsNs === undefined) { try { assetsNs = window.claude?.use ? await claude.use('assets') : null; } catch (e) { assetsNs = null; } } return assetsNs; };
+async function saveFile(id, file) {
+  if (window.claude) {
+    const a = await getAssets(); if (!a) throw new Error('noassets');
+    const r = await a.upload(file); return { src: 'asset', aid: r.id, url: '/_blob/' + r.id };
+  }
+  await LIDB.run('put', file, id); return { src: 'local', url: 'file:' + id };
+}
+async function dropFile(l) {
+  try { if (l.file?.src === 'asset') { const a = await getAssets(); await a?.delete(l.file.aid); } else if (l.file?.src === 'local') await LIDB.run('delete', l.id); } catch (e) { }
+}
+/* link attributes: real href for links and uploaded files; a click handler for files kept on the device */
+const lHref = l => l.file?.src === 'local' ? `href="#" data-act="lfopen" data-id="${esc(l.id)}"` : `href="${esc(l.url)}" target="_blank" rel="noopener noreferrer"`;
 const folders = () => Object.values(S.folders || {}).filter(f => f && f.name).sort((a, b) => (a.order - b.order) || (a.created || 0) - (b.created || 0));
 const getL = id => S.links?.[id] && LN(S.links[id]);
 const getF = id => (id && S.folders?.[id]) || null;
@@ -324,8 +347,9 @@ function parseLink(raw) {
   const vid = yt || /youtube\.com|vimeo\.com|dailymotion\.com|tiktok\.com|facebook\.com\/.*(videos|watch)|fb\.watch|instagram\.com\/(reel|tv)/i.test(hp);
   return { url: u.href, host, yt, type: pod ? 'podcast' : vid ? 'video' : 'other' };
 }
-const srcName = h => /youtu/.test(h) ? 'YouTube' : /spotify/.test(h) ? 'Spotify' : /podcasts\.apple/.test(h) ? 'Apple Podcasts' : /podcasts\.google/.test(h) ? 'Google Podcasts' : /soundcloud/.test(h) ? 'SoundCloud' : /castbox/.test(h) ? 'Castbox' : /anchor\.fm/.test(h) ? 'Anchor' : /vimeo/.test(h) ? 'Vimeo' : /instagram/.test(h) ? 'Instagram' : /facebook|fb\.watch/.test(h) ? 'Facebook' : /tiktok/.test(h) ? 'TikTok' : h;
-const lTitle = l => l.title || (l.yt ? L('فيديو يوتيوب', 'YouTube video') : srcName(l.host));
+const srcName = h => h === 'PDF' ? 'PDF' : srcName0(h);
+const srcName0 = h => /youtu/.test(h) ? 'YouTube' : /spotify/.test(h) ? 'Spotify' : /podcasts\.apple/.test(h) ? 'Apple Podcasts' : /podcasts\.google/.test(h) ? 'Google Podcasts' : /soundcloud/.test(h) ? 'SoundCloud' : /castbox/.test(h) ? 'Castbox' : /anchor\.fm/.test(h) ? 'Anchor' : /vimeo/.test(h) ? 'Vimeo' : /instagram/.test(h) ? 'Instagram' : /facebook|fb\.watch/.test(h) ? 'Facebook' : /tiktok/.test(h) ? 'TikTok' : h;
+const lTitle = l => l.title || (l.file ? l.file.name : l.yt ? L('فيديو يوتيوب', 'YouTube video') : srcName(l.host));
 async function fetchTitle(url, yt) {
   if (window.claude) return '';
   const tryOne = async u => { const c = new AbortController(), tm = setTimeout(() => c.abort(), 6000); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) return ''; const j = await r.json(); return String(j.title || '').slice(0, 200); } catch (e) { return ''; } finally { clearTimeout(tm); } };
@@ -339,9 +363,9 @@ const inFolder = (l, f) => f === '' ? true : f === '_none' ? !getF(l.folder) : l
 function linkRow(l, showFolder) {
   const f = getF(l.folder), ty = LTYPES()[l.type] || LTYPES().other, done = l.status === 'done';
   return `<article class="lnk ${done ? 'done' : ''}" data-lid="${esc(l.id)}">
-   <a class="lopen" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(ty.go)}: ${esc(lTitle(l))}">${thumb(l)}</a>
+   <a class="lopen" ${lHref(l)} aria-label="${esc(ty.go)}: ${esc(lTitle(l))}">${thumb(l)}</a>
    <button class="lbody" data-act="ldetail" data-id="${esc(l.id)}"><b>${esc(lTitle(l))}</b>${l.note ? `<span class="lnote">${esc(l.note)}</span>` : ''}
-    <span class="tchips"><span class="chp" style="color:${ty.c};background:${ty.bg}">${ic(ty.ic, 'sm')}${esc(ty.n)}</span>${showFolder && f ? `<span class="chp">${ic('folder', 'sm')}${esc(f.name)}</span>` : ''}<span class="chp">${esc(srcName(l.host))}</span></span></button>
+    <span class="tchips"><span class="chp" style="color:${ty.c};background:${ty.bg}">${ic(ty.ic, 'sm')}${esc(ty.n)}</span>${showFolder && f ? `<span class="chp">${ic('folder', 'sm')}${esc(f.name)}</span>` : ''}<span class="chp">${isFile(l) ? esc(fsize(l.file.size || 0)) : esc(srcName(l.host))}</span></span></button>
    <div class="lacts"><button class="ibtn lfav ${l.fav ? 'on' : ''}" data-act="lfav" data-id="${esc(l.id)}" aria-pressed="${l.fav}" aria-label="${L('المفضلة', 'Favourite')}">${ic('star', 'sm')}</button>
     <button class="tchk ${done ? 'on' : ''}" data-act="ldone" data-id="${esc(l.id)}" aria-pressed="${done}" aria-label="${done ? L('أعدها إلى القائمة', 'Back to the list') : L('أنهيتها', 'Finished')}">${done ? ic('check') : ''}</button></div></article>`;
 }
@@ -353,13 +377,14 @@ function libList(ls, showFolder) {
   l.sort((a, b) => st === 'done' ? b.doneAt - a.doneAt : b.added - a.added);
   const later = ls.filter(x => x.status !== 'done');
   const pills = `<div class="tpills">${[['later', L('لاحقاً', 'Later'), 'bookmark', later.length], ['done', L('أنهيتها', 'Finished'), 'check', ls.length - later.length], ['fav', L('المفضلة', 'Favourites'), 'star', ls.filter(x => x.fav).length]].map(([v, t, i, n]) => `<button data-act="ls" data-v="${v}" aria-pressed="${st === v}">${ic(i, 'sm')}<span>${t}</span>${n ? `<em>${n}</em>` : ''}</button>`).join('')}</div>
-   <div class="ltools"><label class="lsearch">${ic('search', 'sm')}<input type="search" id="lq" value="${esc(ui.lq)}" placeholder="${L('ابحث في روابطك…', 'Search your links…')}" aria-label="${L('بحث', 'Search')}"></label>
-   <div class="ltype">${[['all', L('الكل', 'All'), 'library'], ['video', L('فيديو', 'Video'), 'video'], ['podcast', L('بودكاست', 'Podcast'), 'headphones'], ['other', L('أخرى', 'Other'), 'link']].map(([v, t, i]) => `<button data-act="lt" data-v="${v}" aria-pressed="${ty === v}" aria-label="${t}" title="${t}">${ic(i, 'sm')}</button>`).join('')}</div></div>`;
+   <div class="ltools"><label class="lsearch">${ic('search', 'sm')}<input type="search" id="lq" value="${esc(ui.lq)}" placeholder="${L('ابحث في مكتبتك…', 'Search your library…')}" aria-label="${L('بحث', 'Search')}"></label>
+   <div class="ltype">${[['all', L('الكل', 'All'), 'library'], ['video', L('فيديو', 'Video'), 'video'], ['podcast', L('بودكاست', 'Podcast'), 'headphones'], ['book', L('كتب PDF', 'PDF books'), 'book-open'], ['other', L('أخرى', 'Other'), 'link']].map(([v, t, i]) => `<button data-act="lt" data-v="${v}" aria-pressed="${ty === v}" aria-label="${t}" title="${t}">${ic(i, 'sm')}</button>`).join('')}</div></div>`;
   const body = l.length ? `<div class="llist">${l.map(x => linkRow(x, showFolder)).join('')}</div>`
     : `<div class="card empty slim"><p>${q || ty !== 'all' ? L('لا شيء يطابق بحثك.', 'Nothing matches.') : st === 'done' ? L('ما تنهيه من فيديوهات وحلقات يظهر هنا.', 'Videos and episodes you finish show up here.') : st === 'fav' ? L('اضغط النجمة على أي رابط لتجده هنا.', 'Tap the star on any link to keep it here.') : L('لا شيء ينتظرك هنا. الصق رابطاً في الخانة أعلاه.', 'Nothing waiting here. Paste a link above.')}</p></div>`;
   return pills + body;
 }
-const lqForm = () => `<form class="qadd ladd" id="lqform" autocomplete="off" novalidate><span class="qplus" aria-hidden="true">${ic('link')}</span><input type="text" id="lq-url" inputmode="url" maxlength="2000" placeholder="${L('الصق رابط يوتيوب أو بودكاست…', 'Paste a YouTube or podcast link…')}" aria-label="${L('رابط جديد', 'New link')}">${!window.claude && navigator.clipboard?.readText ? `<button type="button" class="lpbtn" data-act="lpaste" aria-label="${L('لصق', 'Paste')}">${ic('clipboard-paste')}</button>` : ''}<button type="submit" class="qsend" aria-label="${L('أضف', 'Add')}">${ic('plus')}</button></form>`;
+const lpdfBtn = () => `<label class="btn soft sm lpdf">${ic('book-open', 'sm')}<span>${L('أضف كتاباً أو ملف PDF', 'Add a book or PDF file')}</span><input type="file" id="l-file" accept="application/pdf,.pdf" hidden></label>`;
+const lqForm = () => `<form class="qadd ladd" id="lqform" autocomplete="off" novalidate><span class="qplus" aria-hidden="true">${ic('link')}</span><input type="text" id="lq-url" inputmode="url" maxlength="2000" placeholder="${L('الصق رابط يوتيوب أو بودكاست…', 'Paste a YouTube or podcast link…')}" aria-label="${L('رابط جديد', 'New link')}">${!window.claude && navigator.clipboard?.readText ? `<button type="button" class="lpbtn" data-act="lpaste" aria-label="${L('لصق', 'Paste')}">${ic('clipboard-paste')}</button>` : ''}<button type="submit" class="qsend" aria-label="${L('أضف', 'Add')}">${ic('plus')}</button></form>` + lpdfBtn();
 function vLibrary() {
   const ls = links(), fs = folders(), f = ui.lf && ui.lf !== '_none' ? getF(ui.lf) : null;
   if (ui.lf && ui.lf !== '_none' && !f) ui.lf = '';
@@ -370,19 +395,19 @@ function vLibrary() {
      ${lqForm()}${libList(mine, false)}${localNote()}`;
   }
   const later = ls.filter(x => x.status !== 'done');
-  const head = `<section class="lhead"><div class="lh1"><a class="ibtn flip" href="#today" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</a><div><h1>${L('مكتبتي', 'My library')}</h1><p>${L('بودكاست وفيديوهات تنتظرك لوقت لاحق', 'Podcasts and videos saved for later')}</p></div>${art('openbook', 'art lart')}</div>
-   <div class="lstat"><span>${ic('video', 'sm')}<b>${later.filter(x => x.type === 'video').length}</b>${L('للمشاهدة', 'to watch')}</span><span>${ic('headphones', 'sm')}<b>${later.filter(x => x.type === 'podcast').length}</b>${L('للاستماع', 'to listen')}</span><span>${ic('check', 'sm')}<b>${ls.length - later.length}</b>${L('أنهيتها', 'finished')}</span></div></section>`;
+  const head = `<section class="lhead"><div class="lh1"><a class="ibtn flip" href="#today" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</a><div><h1>${L('مكتبتي', 'My library')}</h1><p>${L('فيديوهات وبودكاست وكتب تنتظرك', 'Videos, podcasts and books saved for later')}</p></div>${art('openbook', 'art lart')}</div>
+   <div class="lstat"><span>${ic('video', 'sm')}<b>${later.filter(x => x.type === 'video').length}</b>${L('للمشاهدة', 'to watch')}</span><span>${ic('headphones', 'sm')}<b>${later.filter(x => x.type === 'podcast').length}</b>${L('للاستماع', 'to listen')}</span><span>${ic('book-open', 'sm')}<b>${later.filter(x => x.type === 'book').length}</b>${L('للقراءة', 'to read')}</span><span>${ic('check', 'sm')}<b>${ls.length - later.length}</b>${L('أنهيتها', 'finished')}</span></div></section>`;
   const unf = ls.filter(x => !getF(x.folder)).length;
   const tiles = fs.map(x => { const n = ls.filter(l => l.folder === x.id), w = n.filter(l => l.status !== 'done').length; return `<button class="ftile" data-act="lf" data-v="${esc(x.id)}" style="--fc:${esc(x.color || FCOLS[0])}"><span class="fic">${fIc(x.icon)}</span><b>${esc(x.name)}</b><span>${w ? L(`${w} تنتظرك`, `${w} waiting`) : n.length ? L('أنهيت كل شيء', 'All finished') : L('فارغ', 'Empty')}</span></button>`; }).join('')
     + (unf ? `<button class="ftile none" data-act="lf" data-v="_none"><span class="fic">${ic('folder')}</span><b>${L('بدون ملف', 'Unfiled')}</b><span>${unf}</span></button>` : '')
     + `<button class="ftile add" data-act="fadd"><span class="fic">${ic('folder-plus')}</span><b>${L('ملف جديد', 'New folder')}</b></button>`;
-  const starter = !fs.length && !ls.length ? `<div class="card lempty">${art('mug', 'art')}<div><h2>${L('مكان واحد لما تريد مشاهدته وسماعه', 'One place for what you want to watch and hear')}</h2><p class="small muted">${L('رتّب روابط يوتيوب والبودكاست في ملفات: دينية، تطوير الذات، تعلّم… ثم افتحها متى وجدت وقتاً.', 'Sort YouTube and podcast links into folders: faith, self-growth, learning… then open them when you have time.')}</p></div><button class="btn" data-act="fstarter">${ic('folder-plus', 'sm')}${L('أنشئ الملفات المقترحة', 'Create suggested folders')}</button></div>` : '';
+  const starter = !fs.length && !ls.length ? `<div class="card lempty">${art('mug', 'art')}<div><h2>${L('مكان واحد لما تريد مشاهدته وسماعه', 'One place for what you want to watch and hear')}</h2><p class="small muted">${L('رتّب روابط يوتيوب والبودكاست وكتب PDF في ملفات: دينية، تطوير الذات، تعلّم… ثم افتحها متى وجدت وقتاً.', 'Sort YouTube and podcast links into folders: faith, self-growth, learning… then open them when you have time.')}</p></div><button class="btn" data-act="fstarter">${ic('folder-plus', 'sm')}${L('أنشئ الملفات المقترحة', 'Create suggested folders')}</button></div>` : '';
   return head + lqForm() + starter + `<div class="sect lsect"><h2>${ic('folder')}${L('ملفاتي', 'My folders')}</h2></div><div class="fgrid">${tiles}</div>`
     + (ls.length ? `<div class="sect lsect"><h2>${ic('bookmark')}${L('كل الروابط', 'All links')}</h2></div>` + libList(ls, true) : '') + localNote();
 }
 function libCard() {
   const ls = links(), later = ls.filter(x => x.status !== 'done').sort((a, b) => b.added - a.added);
-  const body = later.length ? `<div class="llist lhome">${later.slice(0, 2).map(l => `<a class="lmini" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${thumb(l)}<span><b>${esc(lTitle(l))}</b><small>${esc((getF(l.folder)?.name ? getF(l.folder).name + ' · ' : '') + srcName(l.host))}</small></span></a>`).join('')}</div>`
+  const body = later.length ? `<div class="llist lhome">${later.slice(0, 2).map(l => `<a class="lmini" ${lHref(l)}>${thumb(l)}<span><b>${esc(lTitle(l))}</b><small>${esc((getF(l.folder)?.name ? getF(l.folder).name + ' · ' : '') + srcName(l.host))}</small></span></a>`).join('')}</div>`
     : `<p class="small muted">${ls.length ? L('أنهيت كل ما في قائمتك! أضف شيئاً جديداً.', 'You finished your whole list! Add something new.') : L('احفظ هنا فيديوهات يوتيوب وحلقات البودكاست لتشاهدها لاحقاً، مرتّبة في ملفات.', 'Save YouTube videos and podcast episodes here for later, sorted into folders.')}</p>`;
   return `<div class="card dsec lib"><div class="spread"><h2>${ic('bookmark')}${L('مكتبتي', 'My library')}</h2><a class="more" href="#library">${L('افتح', 'Open')} ${arrow()}</a></div>
    ${later.length ? `<p class="small muted">${L(`${later.filter(x => x.type === 'video').length} للمشاهدة · ${later.filter(x => x.type === 'podcast').length} للاستماع`, `${later.filter(x => x.type === 'video').length} to watch · ${later.filter(x => x.type === 'podcast').length} to listen`)}</p>` : ''}${body}
@@ -392,34 +417,37 @@ function libCard() {
 function sLForm(id, extra) {
   const l = id ? getL(id) : null, p = l || LN({ ...(extra || {}) }), fs = folders(), tys = LTYPES();
   const fsel = p.folder && getF(p.folder) ? p.folder : '';
-  return sbar(l ? L('تعديل الرابط', 'Edit link') : L('رابط جديد', 'New link')) + `<form class="form" id="lform" data-id="${l ? esc(l.id) : ''}" novalidate>
-  <div class="lprev" id="l-prev">${p.url ? thumb(p, 'lth big') : ''}</div>
-  <label class="field"><span>${L('الرابط', 'Link')} <em class="req">*</em></span><input type="text" id="l-url" inputmode="url" maxlength="2000" dir="ltr" value="${esc(p.url)}" placeholder="https://youtu.be/…"></label>
-  <label class="field"><span>${L('العنوان', 'Title')}</span><input type="text" id="l-title" maxlength="200" value="${esc(p.title)}" placeholder="${L('مثلاً: درس عن الصبر', 'e.g. A talk on patience')}"><span class="small muted" id="l-tstat" aria-live="polite"></span></label>
+  const fl = isFile(p);
+  return sbar(fl ? (l ? L('تعديل الكتاب', 'Edit book') : L('كتاب جديد', 'New book')) : l ? L('تعديل الرابط', 'Edit link') : L('رابط جديد', 'New link')) + `<form class="form" id="lform" data-id="${l ? esc(l.id) : ''}" data-file="${fl ? 1 : ''}" novalidate>
+  ${fl ? `<div class="lfile">${ic('book-open')}<span><b dir="auto">${esc(p.file.name)}</b><small>PDF · ${esc(fsize(p.file.size || 0))}${p.file.src === 'local' ? ' · ' + L('محفوظ على هذا الجهاز', 'kept on this device') : ''}</small></span></div>`
+    : `<div class="lprev" id="l-prev">${p.url ? thumb(p, 'lth big') : ''}</div>
+  <label class="field"><span>${L('الرابط', 'Link')} <em class="req">*</em></span><input type="text" id="l-url" inputmode="url" maxlength="2000" dir="ltr" value="${esc(p.url)}" placeholder="https://youtu.be/…"></label>`}
+  <label class="field"><span>${L('العنوان', 'Title')}</span><input type="text" id="l-title" maxlength="200" value="${esc(p.title)}" placeholder="${fl ? L('مثلاً: كتاب العادات الذرية', 'e.g. Atomic Habits') : L('مثلاً: درس عن الصبر', 'e.g. A talk on patience')}"><span class="small muted" id="l-tstat" aria-live="polite"></span></label>
   <div class="field"><span>${L('النوع', 'Type')}</span><div class="cats">${Object.keys(tys).map(t => `<label><input type="radio" name="ltype" value="${t}" ${p.type === t ? 'checked' : ''}><span style="--c:${tys[t].c};--cb:${tys[t].bg}">${ic(tys[t].ic, 'sm')}${esc(tys[t].n)}</span></label>`).join('')}</div></div>
   <div class="field"><span>${L('الملف', 'Folder')}</span><div class="cats fpick"><label><input type="radio" name="lfold" value="" ${!fsel ? 'checked' : ''}><span>${ic('folder', 'sm')}${L('بدون ملف', 'Unfiled')}</span></label>${fs.map(f => `<label><input type="radio" name="lfold" value="${esc(f.id)}" ${fsel === f.id ? 'checked' : ''}><span style="--cb:${esc(f.color)};--c:var(--deep)">${fIc(f.icon)}${esc(f.name)}</span></label>`).join('')}</div>
    <input type="text" id="l-newf" maxlength="40" placeholder="${L('أو اكتب اسم ملف جديد…', 'Or type a new folder name…')}" aria-label="${L('ملف جديد', 'New folder')}"></div>
-  <label class="field"><span>${L('ملاحظة', 'Note')} <small class="muted">${L('(اختياري)', '(optional)')}</small></span><textarea id="l-note" maxlength="500" style="min-height:70px" placeholder="${L('لماذا أريد مشاهدته؟ من أرسله لي؟', 'Why do I want to watch it? Who shared it?')}">${esc(p.note)}</textarea></label>
+  <label class="field"><span>${L('ملاحظة', 'Note')} <small class="muted">${L('(اختياري)', '(optional)')}</small></span><textarea id="l-note" maxlength="500" style="min-height:70px" placeholder="${fl ? L('لماذا أريد قراءته؟ إلى أي صفحة وصلت؟', 'Why read it? Which page am I on?') : L('لماذا أريد مشاهدته؟ من أرسله لي؟', 'Why do I want to watch it? Who shared it?')}">${esc(p.note)}</textarea></label>
   <label class="optrow swl"><span>${ic('star')}</span><span><b>${L('في المفضلة', 'Favourite')}</b></span><input type="checkbox" id="l-fav" ${p.fav ? 'checked' : ''}><span class="switch"></span></label>
   <button class="btn" type="submit">${ic('check', 'sm')}${l ? L('حفظ التغييرات', 'Save changes') : L('احفظ في المكتبة', 'Save to library')}</button>
-  ${l ? `<button type="button" class="btn danger" data-act="ldel" data-id="${esc(l.id)}">${ic('trash2', 'sm')}${L('حذف الرابط', 'Delete link')}</button>` : ''}</form>`;
+  ${l ? `<button type="button" class="btn danger" data-act="ldel" data-id="${esc(l.id)}">${ic('trash2', 'sm')}${fl ? L('حذف الكتاب', 'Delete book') : L('حذف الرابط', 'Delete link')}</button>` : ''}</form>`;
 }
 function sLDetail(id) {
   const l = getL(id); if (!l) return null;
   const ty = LTYPES()[l.type] || LTYPES().other, f = getF(l.folder), done = l.status === 'done';
-  const embed = !window.claude && l.yt && navigator.onLine !== false;
+  const embed = !window.claude && l.yt && navigator.onLine !== false, fl = isFile(l);
   return sbar(esc(ty.n), `<button class="ibtn" data-act="ledit" data-id="${esc(l.id)}" aria-label="${L('تعديل', 'Edit')}">${ic('pencil')}</button>`) + `
   ${embed && ui.lplay === l.id ? `<div class="lembed"><iframe src="https://www.youtube-nocookie.com/embed/${esc(l.yt)}?autoplay=1&rel=0" title="${esc(lTitle(l))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`
-    : embed ? `<button class="lhero" data-act="lplay" data-id="${esc(l.id)}" aria-label="${L('شاهد هنا', 'Play here')}">${thumb(l, 'lth big')}</button>` : `<a class="lhero" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${thumb(l, 'lth big')}</a>`}
+    : embed ? `<button class="lhero" data-act="lplay" data-id="${esc(l.id)}" aria-label="${L('شاهد هنا', 'Play here')}">${thumb(l, 'lth big')}</button>` : `<a class="lhero" ${lHref(l)}>${thumb(l, 'lth big')}</a>`}
   <div class="card ldh"><h2 class="${done ? 'strike' : ''}">${esc(lTitle(l))}</h2>
-   <div class="tchips"><span class="chp" style="color:${ty.c};background:${ty.bg}">${ic(ty.ic, 'sm')}${esc(ty.n)}</span><span class="chp">${esc(srcName(l.host))}</span>${l.added ? `<span class="chp">${ic('calendar', 'sm')}${esc(I.short(new Date(l.added)))}</span>` : ''}${done && l.doneAt ? `<span class="chp hab">${ic('check', 'sm')}${esc(I.short(new Date(l.doneAt)))}</span>` : ''}</div>
-   ${l.note ? `<p class="prose small hand">${esc(l.note)}</p>` : ''}<p class="lurl" dir="ltr">${esc(l.url)}</p></div>
-  <a class="btn block" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${ic('external-link', 'sm')}${esc(ty.go)} ${l.yt ? L('على يوتيوب', 'on YouTube') : ''}</a>
+   <div class="tchips"><span class="chp" style="color:${ty.c};background:${ty.bg}">${ic(ty.ic, 'sm')}${esc(ty.n)}</span><span class="chp">${fl ? 'PDF · ' + esc(fsize(l.file.size || 0)) : esc(srcName(l.host))}</span>${l.added ? `<span class="chp">${ic('calendar', 'sm')}${esc(I.short(new Date(l.added)))}</span>` : ''}${done && l.doneAt ? `<span class="chp hab">${ic('check', 'sm')}${esc(I.short(new Date(l.doneAt)))}</span>` : ''}</div>
+   ${l.note ? `<p class="prose small hand">${esc(l.note)}</p>` : ''}${fl ? `<p class="lurl" dir="auto">${esc(l.file.name)}</p>` : `<p class="lurl" dir="ltr">${esc(l.url)}</p>`}</div>
+  <a class="btn block" ${lHref(l)}>${ic(fl ? 'book-open' : 'external-link', 'sm')}${esc(ty.go)} ${l.yt ? L('على يوتيوب', 'on YouTube') : ''}</a>
   <div class="two"><button class="btn ${done ? 'line' : 'soft'}" data-act="ldone" data-id="${esc(l.id)}" aria-pressed="${done}">${ic(done ? 'undo2' : 'check', 'sm')}${done ? L('أعدها لقائمتي', 'Back to my list') : L('أنهيتها', 'Finished')}</button>
    <button class="btn soft" data-act="lfav" data-id="${esc(l.id)}" aria-pressed="${l.fav}">${ic('star', 'sm')}${l.fav ? L('في المفضلة', 'Favourite') : L('أضف للمفضلة', 'Favourite it')}</button></div>
   <div class="card" style="display:grid;gap:10px"><h3>${ic('folder-input', 'sm')} ${L('انقل إلى ملف', 'Move to folder')}</h3>
    <div class="pills wrap">${[{ id: '', name: L('بدون ملف', 'Unfiled') }, ...folders()].map(x => `<button data-act="lmove" data-id="${esc(l.id)}" data-f="${esc(x.id)}" aria-pressed="${(f?.id || '') === x.id}">${x.icon ? fIc(x.icon) : ''}${esc(x.name)}</button>`).join('')}</div></div>
-  <div class="two"><button class="btn soft" data-act="lcopy" data-id="${esc(l.id)}">${ic('copy', 'sm')}${L('انسخ الرابط', 'Copy link')}</button><button class="btn danger" data-act="ldel" data-id="${esc(l.id)}">${ic('trash2', 'sm')}${L('حذف', 'Delete')}</button></div>`;
+  ${fl ? `<button class="btn danger" data-act="ldel" data-id="${esc(l.id)}">${ic('trash2', 'sm')}${L('حذف الكتاب', 'Delete book')}</button>${l.file.src === 'local' ? `<p class="small muted" style="text-align:center">${L('هذا الملف محفوظ على هذا الجهاز فقط، ولا تشمله النسخة الاحتياطية.', 'This file is kept on this device only and is not part of backups.')}</p>` : ''}`
+    : `<div class="two"><button class="btn soft" data-act="lcopy" data-id="${esc(l.id)}">${ic('copy', 'sm')}${L('انسخ الرابط', 'Copy link')}</button><button class="btn danger" data-act="ldel" data-id="${esc(l.id)}">${ic('trash2', 'sm')}${L('حذف', 'Delete')}</button></div>`}`;
 }
 function sFForm(id) {
   const f = id ? getF(id) : null, v = f || { name: '', icon: FICONS[folders().length % FICONS.length], color: FCOLS[folders().length % FCOLS.length] };
@@ -1524,7 +1552,17 @@ const ACT = {
   lfav: d => { const l = getL(d.id); if (!l) return; l.fav = !l.fav; save('links', l); },
   lmove: d => { const l = getL(d.id); if (!l) return; l.folder = d.f; save('links', l); toast(d.f ? L(`نُقل إلى «${getF(d.f).name}»`, `Moved to "${getF(d.f).name}"`) : L('أُخرج من الملف', 'Removed from folder')); },
   lcopy: d => { const l = getL(d.id); if (l) copyText(l.url, L('نُسخ الرابط', 'Link copied')); },
-  ldel: async d => { const l = getL(d.id); if (!l) return; if (await ask({ title: L(`حذف «${lTitle(l)}»؟`, `Delete "${lTitle(l)}"?`), ok: L('حذف', 'Delete'), danger: 1 })) { if (ui.screen) closeScreen(); remove('links', d.id, L('حُذف الرابط', 'Link deleted')); } },
+  ldel: async d => { const l = getL(d.id); if (!l) return; if (await ask({ title: L(`حذف «${lTitle(l)}»؟`, `Delete "${lTitle(l)}"?`), ok: L('حذف', 'Delete'), danger: 1 })) {
+    if (ui.screen) closeScreen(); remove('links', d.id, isFile(l) ? L('حُذف الكتاب', 'Book deleted') : L('حُذف الرابط', 'Link deleted'));
+    if (isFile(l)) setTimeout(() => { if (!S.links?.[l.id]) dropFile(l); }, 9000); } },
+  lfopen: async d => {
+    const l = getL(d.id); if (!l) return;
+    const w = window.open('', '_blank');
+    let b = null; try { b = await LIDB.run('get', l.id); } catch (e) { }
+    if (!b) { w?.close(); toast(L('لم أجد الملف على هذا الجهاز.', "Couldn't find the file on this device.")); return; }
+    const u = URL.createObjectURL(b); if (w) w.location.href = u; else location.href = u;
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+  },
   fadd: () => openScreen('fdform'),
   fedit: d => openScreen('fdform', d.id),
   fdel: async d => {
@@ -1718,6 +1756,25 @@ document.addEventListener('submit', async e => {
   } else if (f.id === 'lqform') {
     const inp = $('#lq-url'); if (!inp.value.trim()) { inp.focus(); return; }
     if (openLinkForm(inp.value)) inp.value = '';
+  } else if (f.id === 'lform' && f.dataset.file) {
+    const old = f.dataset.id ? getL(f.dataset.id) : null;
+    let folder = document.querySelector('[name=lfold]:checked')?.value || '';
+    const nf = $('#l-newf').value.trim();
+    if (nf) folder = (folders().find(x => x.name.trim().toLowerCase() === nf.toLowerCase()) || newFolder(nf)).id;
+    const base = old || { id: uid(), status: 'later', added: Date.now(), doneAt: 0, host: 'PDF', yt: '' };
+    let file = old?.file, url = old?.url;
+    if (!old) {
+      const fo = ui.lfile; if (!fo) { toast(L('اختر الملف من جديد.', 'Pick the file again.')); closeScreen(); return; }
+      const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = L('أرفع الملف…', 'Uploading…');
+      try { const r = await saveFile(base.id, fo); file = { src: r.src, aid: r.aid || '', name: fo.name.slice(0, 200), size: fo.size }; url = r.url; }
+      catch (e) { btn.disabled = false; btn.textContent = L('احفظ في المكتبة', 'Save to library'); toast(e?.message === 'noassets' ? L('رفع الملفات غير متاح هنا.', 'File upload isn’t available here.') : L('لم يُرفع الملف. حاول مرة أخرى.', "The file didn't upload. Try again.")); return; }
+      ui.lfile = null;
+    }
+    const o = { ...base, url, file, type: document.querySelector('[name=ltype]:checked')?.value || 'book', title: $('#l-title').value.trim(), note: $('#l-note').value.trim(), folder, fav: $('#l-fav').checked };
+    St.put('links', o);
+    if (old) openScreen('ldetail', o.id); else closeScreen();
+    render(true);
+    toast(old ? L('حُفظت التغييرات', 'Changes saved') : L(`حُفظ الكتاب في ${getF(folder) ? '«' + getF(folder).name + '»' : 'مكتبتك'}`, `Book saved to ${getF(folder) ? '"' + getF(folder).name + '"' : 'your library'}`) + ' 📖');
   } else if (f.id === 'lform') {
     const p = parseLink($('#l-url').value); if (!p) { toast(L('أدخل رابطاً صحيحاً يبدأ بـ https://', 'Enter a valid link starting with https://')); $('#l-url').focus(); return; }
     const old = f.dataset.id ? getL(f.dataset.id) : null;
@@ -1810,6 +1867,14 @@ document.addEventListener('input', e => {
 document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.tsec')) { ui.fold = { ...(ui.fold || {}), [d.dataset.sec]: !d.open }; } }, true);
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.id === 'l-file') {
+    const fo = t.files?.[0]; t.value = ''; if (!fo) return;
+    if (!/pdf$/i.test(fo.type) && !/\.pdf$/i.test(fo.name)) { toast(L('اختر ملف PDF.', 'Choose a PDF file.')); return; }
+    if (fo.size > 32 * 1048576) { toast(L('الملف أكبر من 32 ميغابايت.', 'The file is larger than 32 MB.')); return; }
+    ui.lfile = fo;
+    openScreen('lform', null, { type: 'book', host: 'PDF', title: fo.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 200), file: { name: fo.name, size: fo.size }, folder: ui.route === 'library' && ui.lf && ui.lf !== '_none' ? ui.lf : '' });
+    return;
+  }
   if (t.id === 'p-name') { setPrefs({ name: t.value.trim() }); toast(L('حُفظ الاسم', 'Name saved')); }
   else if (t.id === 'p-dialect') { setPrefs({ dialect: t.value }); toast(L('حُفظت اللهجة', 'Dialect saved')); }
   else if (t.id === 'jw-date' && t.value) {

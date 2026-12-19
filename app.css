@@ -1041,3 +1041,11 @@ nav.tabs .in{grid-template-columns:repeat(4,minmax(0,1fr))}
 .fall[open] summary .i{transform:rotate(180deg)}
 .fgt{font-size:13px;color:var(--mute);margin:10px 4px 6px}
 .fall .fopts{margin-bottom:8px}
+/* library: PDF books */
+.lpdf{display:flex;width:100%;justify-content:center;margin:10px 0 4px;cursor:pointer}
+.lfile{display:flex;align-items:center;gap:12px;padding:14px;border-radius:16px;background:#FBEFD5;color:#8a5a12}
+.lfile>svg{width:30px;height:30px;flex:none}
+.lfile span{display:grid;gap:2px;min-width:0}.lfile b{overflow-wrap:anywhere;color:var(--deep)}.lfile small{font-size:12.5px}
+.qadd.ladd{grid-template-columns:44px minmax(0,1fr) auto auto;padding-inline-start:6px}
+.lstat{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.lstat span{font-size:11.5px;padding:8px 2px}
