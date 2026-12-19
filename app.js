@@ -14,14 +14,14 @@ const COLORS = ['#2A7F86', '#3E9B63', '#F4A04A', '#EE6F61', '#A780C8', '#5B9BD5'
 const EMOJI = { sprout: '🌱', 'book-open': '📖', quran: '📗', mosque: '🕌', beads: '📿', charity: '💝', 'glass-water': '💧', dumbbell: '🏋️', flower2: '🪷', 'hand-heart': '🤲', languages: '🗣️', moon: '🌙', 'pen-line': '✍️', footprints: '🚶', bike: '🚴', apple: '🍎', coffee: '☕', music: '🎵', brain: '🧠', sun: '☀️', bed: '🛏️', smartphone: '📵', heart: '❤️', leaf: '🌿', droplets: '💦', star: '⭐', target: '🎯', feather: '🪶' };
 const ICON_SET = Object.keys(EMOJI);
 const ARTS = ['cupcake', 'books', 'mug', 'openbook', 'flower-l', 'trophy'];
-const ROUTES = ['today', 'habits', 'challenges', 'todo', 'journal', 'insights', 'settings'];
+const ROUTES = ['today', 'habits', 'challenges', 'todo', 'journal', 'insights', 'settings', 'library'];
 const art = (n, cls = 'art', st = '') => `<img class="${cls}" src="img/${ARTS.includes(n) || ['vase', 'logo', 'woman', 'flowers-c1', 'flowers-c2', 'leaves'].includes(n) ? n : 'cupcake'}.webp" alt="" ${st ? `style="${st}"` : ''}>`;
 const chev = () => `<span class="flip">${ic('chevron-right')}</span>`;
 const arrow = () => `<span class="flip" style="display:inline-flex">${ic('chevron-right', 'sm')}</span>`;
 
 let ready = false, dragging = null;
 const ui = { route: 'today', screen: null, reorder: false, ctab: 'active', itab: 'overview', jq: '', jmonth: '', jmood: 0,
-  range: 'month', unlocked: false, onb: null, cheered: '', ttab: 'today', treorder: false, tip: null, tcheered: '' };
+  range: 'month', unlocked: false, onb: null, cheered: '', ttab: 'today', treorder: false, tip: null, tcheered: '', lf: '', ls: 'later', lt: 'all', lq: '', lplay: null, lTypeTouched: false };
 
 /* ================= data ================= */
 const prefs = () => S.settings.prefs || {};
@@ -33,7 +33,7 @@ const chals = () => Object.values(S.challenges).map(H.normChal);
 const entries = () => Object.values(S.journal).filter(e => e && e.date).sort((a, b) => b.date.localeCompare(a.date));
 const getH = id => S.habits[id] && H.normHabit(S.habits[id]);
 const getC = id => S.challenges[id] && H.normChal(S.challenges[id]);
-const isEmpty = () => !Object.keys(S.habits).length && !Object.keys(S.challenges).length && !Object.keys(S.journal).length && !Object.keys(S.tasks || {}).length;
+const isEmpty = () => !Object.keys(S.habits).length && !Object.keys(S.challenges).length && !Object.keys(S.journal).length && !Object.keys(S.tasks || {}).length && !Object.keys(S.links || {}).length;
 const moodOf = v => I.MOODS.find(m => m.v === +v);
 const T = HBT;
 const tasks = () => Object.values(S.tasks || {}).map(T.norm);
@@ -87,7 +87,7 @@ const RIBBON = t => `<svg class="ribbon" viewBox="0 0 360 84" role="img" aria-la
 /* ================= shell ================= */
 function renderTabs() {
   const tb = [['today', 'house', L('الرئيسية', 'Home')], ['challenges', 'trophy', L('التحديات', 'Challenges')], ['todo', 'square-check-big', L('المهام', 'To-Do')], ['journal', 'notebook-pen', L('اليوميات', 'Journal')], ['insights', 'chart-column', L('الإحصاءات', 'Insights')]];
-  const cur = ui.route === 'habits' ? 'today' : ui.route;
+  const cur = ui.route === 'habits' || ui.route === 'library' ? 'today' : ui.route;
   $('#tabs').innerHTML = tb.map(t => `<a href="#${t[0]}" ${cur === t[0] ? 'aria-current="page"' : ''}><span class="ic">${ic(t[1])}</span><span>${t[2]}</span></a>`).join('');
   document.body.dataset.route = ui.route;
 }
@@ -107,7 +107,9 @@ function render(full) {
 }
 function route() {
   const h = location.hash.slice(1);
+  const was = ui.route;
   ui.route = ROUTES.includes(h) ? h : 'today';
+  if (ui.route === 'library' && was !== 'library') { ui.lf = ''; ui.lq = ''; }
   if (ui.screen) closeScreen();
   render(true);
   scrollTo(0, 0);
@@ -134,7 +136,7 @@ function vToday() {
   const due = dueReminders();
   const head = `<section class="dhead">
    <div class="brandrow">${art('logo', 'blogo')}<div class="bname"><b class="brand">HabitBloom</b><span dir="ltr">Small steps. Big changes. ${emo('✨')}</span></div>
-    <div class="acts"><button class="ibtn" data-act="bell" aria-label="${L('التذكيرات', 'Reminders')}">${ic('bell')}${due.length ? '<i class="dot-n"></i>' : ''}</button><button class="ibtn" data-go="settings" aria-label="${L('الإعدادات', 'Settings')}">${ic('settings')}</button></div></div>
+    <div class="acts"><a class="ibtn" href="#library" aria-label="${L('مكتبتي', 'My library')}">${ic('library')}</a><button class="ibtn" data-act="bell" aria-label="${L('التذكيرات', 'Reminders')}">${ic('bell')}${due.length ? '<i class="dot-n"></i>' : ''}</button><button class="ibtn" data-go="settings" aria-label="${L('الإعدادات', 'Settings')}">${ic('settings')}</button></div></div>
    <div class="greet"><div><h1>${greet()}${pr.name ? L('، ', ', ') + '<bdi>' + esc(pr.name) + '</bdi>' : ''}${L('!', '!')} ${emo('💕')}</h1><p>${L('خطوات صغيرة اليوم، تغييرات كبيرة غداً.', 'Small steps today, big changes tomorrow.')}</p><span class="swash"></span></div>${art('vase', 'art vase')}</div></section>`;
   const remind = due.length ? `<div class="remind">${emo('🔔')}<span>${L('حان وقت:', 'Time for:')} <b>${due.map(x => esc(x.name)).join(L('، ', ', '))}</b></span></div>` : '';
   const progCard = `<div class="card dprog"><div class="spread"><h2>${ic('chart-column')}${L('تقدّم اليوم', "Today's progress")}</h2><span class="datechip">${ic('calendar', 'sm')}${esc(I.short(t))}</span></div>
@@ -163,7 +165,7 @@ function vToday() {
    : `<button class="fbox empty" data-act="focus"><span class="ft">${ic('target', 'sm')}<span>${L('اختر أهم شيء اليوم', 'Pick the one thing that matters')}</span></span><span class="fgo">${ic('plus')}</span></button>`}</div>`;
   const je = S.journal[k], g1 = je?.grat?.find(Boolean);
   const grat = `<div class="card gratc"><h3>${emo('💜')} ${L('لحظة امتنان', 'A moment of gratitude')}</h3><p class="small">${g1 ? L('اليوم أنا ممتنّ لـ: ', 'Today I am grateful for: ') + `<b class="hand">${esc(g1)}</b>` : L('ما الذي جعلك تبتسم اليوم؟', 'What made you smile today?')}</p><a class="btn soft sm" href="#journal">${L('اكتب في يومياتك', 'Write in your journal')} ${arrow()}</a></div>`;
-  return head + remind + progCard + stats + habitsCard + tasksCard + `<div class="duo">${focus}${grat}</div>` + localNote();
+  return head + remind + progCard + stats + habitsCard + tasksCard + `<div class="duo">${focus}${grat}</div>` + libCard() + localNote();
 }
 function hRow(h, t, k, hd) {
   const v = H.val(h, k), tg = H.target(h), done = H.isDone(h, k);
@@ -278,6 +280,174 @@ function taskRow(t, k, o = {}) {
    <span class="tic" title="${esc(c.n)}">${ic(c.ic)}</span>
    <button class="tbody" data-act="tdetail" data-id="${esc(t.id)}" data-k="${k}"><b>${esc(t.name)}</b>${sub ? `<span class="tsub">${sub}</span>` : ''}<span class="tchips">${chips}</span></button>
    ${o.grip ? `<span class="grip" data-grip tabindex="0" role="button" aria-label="${L('اسحب لإعادة ترتيب', 'Drag to reorder')} ${esc(t.name)}">${ic('grip-vertical')}</span>` : `<button class="ibtn tdel" data-act="tdel" data-id="${esc(t.id)}" aria-label="${L('حذف', 'Delete')} ${esc(t.name)}">${ic('trash2', 'sm')}</button>`}</article>`;
+}
+
+/* ================= LIBRARY (watch & listen later) ================= */
+const FICONS = ['mosque', 'quran', 'beads', 'pray', 'sprout', 'brain', 'book', 'star', 'heart', 'moon', 'music', 'talk', 'target', 'lotus', 'coffee', 'feather', 'leaf', 'sun'];
+const FCOLS = ['#B8D8C5', '#F5C6A5', '#D9C8EA', '#A9D5D2', '#F4DAD8', '#E8C879'];
+const fIc = n => `<img class="ici" src="img/ic/${FICONS.includes(n) ? n : 'book'}.webp" alt="">`;
+const LTYPES = () => ({
+  video: { ic: 'video', n: L('فيديو', 'Video'), go: L('شاهد', 'Watch'), c: '#D9573F', bg: '#FDE3DC' },
+  podcast: { ic: 'headphones', n: L('بودكاست', 'Podcast'), go: L('استمع', 'Listen'), c: '#8E6CC0', bg: '#EEE6F7' },
+  article: { ic: 'file-text', n: L('مقال', 'Article'), go: L('اقرأ', 'Read'), c: '#2F9572', bg: '#DCF0E5' },
+  other: { ic: 'link', n: L('رابط', 'Link'), go: L('افتح', 'Open'), c: '#4F86C2', bg: '#E1ECF8' }
+});
+const LN = o => ({ url: '', title: '', note: '', folder: '', type: 'other', yt: '', host: '', status: 'later', fav: false, added: 0, doneAt: 0, ...o });
+const links = () => Object.values(S.links || {}).filter(l => l && l.url).map(LN);
+const folders = () => Object.values(S.folders || {}).filter(f => f && f.name).sort((a, b) => (a.order - b.order) || (a.created || 0) - (b.created || 0));
+const getL = id => S.links?.[id] && LN(S.links[id]);
+const getF = id => (id && S.folders?.[id]) || null;
+function parseLink(raw) {
+  const m = String(raw || '').match(/https?:\/\/[^\s<>"']+/i) || String(raw || '').match(/(?:^|\s)((?:www\.|m\.)?(?:youtube\.com|youtu\.be)\/[^\s<>"']+)/i);
+  if (!m) return null;
+  let u; try { u = new URL((m[1] || m[0]).trim().replace(/[).,;!?،]+$/, '').replace(/^(?!https?:)/i, 'https://')); } catch (e) { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const host = u.hostname.replace(/^(www|m)\./, ''), hp = host + u.pathname;
+  let yt = '';
+  if (host === 'youtu.be') yt = u.pathname.slice(1).split('/')[0];
+  else if (/(^|\.)youtube(-nocookie)?\.com$/.test(host)) yt = u.searchParams.get('v') || (u.pathname.match(/^\/(?:shorts|live|embed|v)\/([\w-]+)/) || [])[1] || '';
+  if (!/^[\w-]{6,20}$/.test(yt)) yt = '';
+  const pod = /podcasts\.apple\.com|open\.spotify\.com\/(episode|show)|podcasts\.google\.com|anchor\.fm|soundcloud\.com|castbox\.fm|podbean\.com|overcast\.fm|pca\.st|deezer\.com\/.*(episode|show)|youtube\.com\/podcast|podcast/i.test(hp);
+  const vid = yt || /youtube\.com|vimeo\.com|dailymotion\.com|tiktok\.com|facebook\.com\/.*(videos|watch)|fb\.watch|instagram\.com\/(reel|tv)/i.test(hp);
+  return { url: u.href, host, yt, type: pod ? 'podcast' : vid ? 'video' : 'other' };
+}
+const srcName = h => /youtu/.test(h) ? 'YouTube' : /spotify/.test(h) ? 'Spotify' : /podcasts\.apple/.test(h) ? 'Apple Podcasts' : /podcasts\.google/.test(h) ? 'Google Podcasts' : /soundcloud/.test(h) ? 'SoundCloud' : /castbox/.test(h) ? 'Castbox' : /anchor\.fm/.test(h) ? 'Anchor' : /vimeo/.test(h) ? 'Vimeo' : /instagram/.test(h) ? 'Instagram' : /facebook|fb\.watch/.test(h) ? 'Facebook' : /tiktok/.test(h) ? 'TikTok' : h;
+const lTitle = l => l.title || (l.yt ? L('فيديو يوتيوب', 'YouTube video') : srcName(l.host));
+async function fetchTitle(url, yt) {
+  if (window.claude) return '';
+  const tryOne = async u => { const c = new AbortController(), tm = setTimeout(() => c.abort(), 6000); try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) return ''; const j = await r.json(); return String(j.title || '').slice(0, 200); } catch (e) { return ''; } finally { clearTimeout(tm); } };
+  return (yt && await tryOne('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url))) || await tryOne('https://noembed.com/embed?url=' + encodeURIComponent(url));
+}
+const thumb = (l, cls = 'lth') => {
+  const ty = LTYPES()[l.type] || LTYPES().other;
+  return `<span class="${cls}" style="--c:${ty.c};--cb:${ty.bg}">${ic(ty.ic)}${l.yt ? `<img src="https://i.ytimg.com/vi/${esc(l.yt)}/${cls === 'lth' ? 'mqdefault' : 'hqdefault'}.jpg" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${l.yt ? `<i class="lplay">${ic('play', 'sm')}</i>` : ''}</span>`;
+};
+const inFolder = (l, f) => f === '' ? true : f === '_none' ? !getF(l.folder) : l.folder === f;
+function linkRow(l, showFolder) {
+  const f = getF(l.folder), ty = LTYPES()[l.type] || LTYPES().other, done = l.status === 'done';
+  return `<article class="lnk ${done ? 'done' : ''}" data-lid="${esc(l.id)}">
+   <a class="lopen" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(ty.go)}: ${esc(lTitle(l))}">${thumb(l)}</a>
+   <button class="lbody" data-act="ldetail" data-id="${esc(l.id)}"><b>${esc(lTitle(l))}</b>${l.note ? `<span class="lnote">${esc(l.note)}</span>` : ''}
+    <span class="tchips"><span class="chp" style="color:${ty.c};background:${ty.bg}">${ic(ty.ic, 'sm')}${esc(ty.n)}</span>${showFolder && f ? `<span class="chp">${ic('folder', 'sm')}${esc(f.name)}</span>` : ''}<span class="chp">${esc(srcName(l.host))}</span></span></button>
+   <div class="lacts"><button class="ibtn lfav ${l.fav ? 'on' : ''}" data-act="lfav" data-id="${esc(l.id)}" aria-pressed="${l.fav}" aria-label="${L('المفضلة', 'Favourite')}">${ic('star', 'sm')}</button>
+    <button class="tchk ${done ? 'on' : ''}" data-act="ldone" data-id="${esc(l.id)}" aria-pressed="${done}" aria-label="${done ? L('أعدها إلى القائمة', 'Back to the list') : L('أنهيتها', 'Finished')}">${done ? ic('check') : ''}</button></div></article>`;
+}
+function libList(ls, showFolder) {
+  const st = ui.ls, ty = ui.lt, q = ui.lq.trim().toLowerCase();
+  let l = q ? ls.slice() : ls.filter(x => st === 'done' ? x.status === 'done' : st === 'fav' ? x.fav : x.status !== 'done');
+  if (ty !== 'all') l = l.filter(x => ty === 'other' ? (x.type === 'other' || x.type === 'article') : x.type === ty);
+  if (q) l = l.filter(x => (x.title + ' ' + x.note + ' ' + x.host + ' ' + (getF(x.folder)?.name || '')).toLowerCase().includes(q));
+  l.sort((a, b) => st === 'done' ? b.doneAt - a.doneAt : b.added - a.added);
+  const later = ls.filter(x => x.status !== 'done');
+  const pills = `<div class="tpills">${[['later', L('لاحقاً', 'Later'), 'bookmark', later.length], ['done', L('أنهيتها', 'Finished'), 'check', ls.length - later.length], ['fav', L('المفضلة', 'Favourites'), 'star', ls.filter(x => x.fav).length]].map(([v, t, i, n]) => `<button data-act="ls" data-v="${v}" aria-pressed="${st === v}">${ic(i, 'sm')}<span>${t}</span>${n ? `<em>${n}</em>` : ''}</button>`).join('')}</div>
+   <div class="ltools"><label class="lsearch">${ic('search', 'sm')}<input type="search" id="lq" value="${esc(ui.lq)}" placeholder="${L('ابحث في روابطك…', 'Search your links…')}" aria-label="${L('بحث', 'Search')}"></label>
+   <div class="ltype">${[['all', L('الكل', 'All'), 'library'], ['video', L('فيديو', 'Video'), 'video'], ['podcast', L('بودكاست', 'Podcast'), 'headphones'], ['other', L('أخرى', 'Other'), 'link']].map(([v, t, i]) => `<button data-act="lt" data-v="${v}" aria-pressed="${ty === v}" aria-label="${t}" title="${t}">${ic(i, 'sm')}</button>`).join('')}</div></div>`;
+  const body = l.length ? `<div class="llist">${l.map(x => linkRow(x, showFolder)).join('')}</div>`
+    : `<div class="card empty slim"><p>${q || ty !== 'all' ? L('لا شيء يطابق بحثك.', 'Nothing matches.') : st === 'done' ? L('ما تنهيه من فيديوهات وحلقات يظهر هنا.', 'Videos and episodes you finish show up here.') : st === 'fav' ? L('اضغط النجمة على أي رابط لتجده هنا.', 'Tap the star on any link to keep it here.') : L('لا شيء ينتظرك هنا. الصق رابطاً في الخانة أعلاه.', 'Nothing waiting here. Paste a link above.')}</p></div>`;
+  return pills + body;
+}
+const lqForm = () => `<form class="qadd ladd" id="lqform" autocomplete="off" novalidate><span class="qplus" aria-hidden="true">${ic('link')}</span><input type="text" id="lq-url" inputmode="url" maxlength="2000" placeholder="${L('الصق رابط يوتيوب أو بودكاست…', 'Paste a YouTube or podcast link…')}" aria-label="${L('رابط جديد', 'New link')}">${!window.claude && navigator.clipboard?.readText ? `<button type="button" class="lpbtn" data-act="lpaste" aria-label="${L('لصق', 'Paste')}">${ic('clipboard-paste')}</button>` : ''}<button type="submit" class="qsend" aria-label="${L('أضف', 'Add')}">${ic('plus')}</button></form>`;
+function vLibrary() {
+  const ls = links(), fs = folders(), f = ui.lf && ui.lf !== '_none' ? getF(ui.lf) : null;
+  if (ui.lf && ui.lf !== '_none' && !f) ui.lf = '';
+  if (ui.lf) {
+    const mine = ls.filter(x => inFolder(x, ui.lf)), col = f?.color || '#E8EFEE';
+    return `<section class="fhead" style="--fc:${esc(col)}"><div class="bar"><button class="ibtn flip" data-act="lf" data-v="" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</button><h1>${f ? esc(f.name) : L('بدون ملف', 'Unfiled')}</h1>${f ? `<button class="ibtn" data-act="fedit" data-id="${esc(f.id)}" aria-label="${L('تعديل الملف', 'Edit folder')}">${ic('pencil')}</button>` : '<span></span>'}</div>
+     <div class="fbig"><span class="fic">${f ? fIc(f.icon) : ic('folder')}</span><span>${L(`${mine.filter(x => x.status !== 'done').length} تنتظرك · ${mine.filter(x => x.status === 'done').length} أنهيتها`, `${mine.filter(x => x.status !== 'done').length} waiting · ${mine.filter(x => x.status === 'done').length} finished`)}</span></div></section>
+     ${lqForm()}${libList(mine, false)}${localNote()}`;
+  }
+  const later = ls.filter(x => x.status !== 'done');
+  const head = `<section class="lhead"><div class="lh1"><a class="ibtn flip" href="#today" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</a><div><h1>${L('مكتبتي', 'My library')}</h1><p>${L('بودكاست وفيديوهات تنتظرك لوقت لاحق', 'Podcasts and videos saved for later')}</p></div>${art('openbook', 'art lart')}</div>
+   <div class="lstat"><span>${ic('video', 'sm')}<b>${later.filter(x => x.type === 'video').length}</b>${L('للمشاهدة', 'to watch')}</span><span>${ic('headphones', 'sm')}<b>${later.filter(x => x.type === 'podcast').length}</b>${L('للاستماع', 'to listen')}</span><span>${ic('check', 'sm')}<b>${ls.length - later.length}</b>${L('أنهيتها', 'finished')}</span></div></section>`;
+  const unf = ls.filter(x => !getF(x.folder)).length;
+  const tiles = fs.map(x => { const n = ls.filter(l => l.folder === x.id), w = n.filter(l => l.status !== 'done').length; return `<button class="ftile" data-act="lf" data-v="${esc(x.id)}" style="--fc:${esc(x.color || FCOLS[0])}"><span class="fic">${fIc(x.icon)}</span><b>${esc(x.name)}</b><span>${w ? L(`${w} تنتظرك`, `${w} waiting`) : n.length ? L('أنهيت كل شيء', 'All finished') : L('فارغ', 'Empty')}</span></button>`; }).join('')
+    + (unf ? `<button class="ftile none" data-act="lf" data-v="_none"><span class="fic">${ic('folder')}</span><b>${L('بدون ملف', 'Unfiled')}</b><span>${unf}</span></button>` : '')
+    + `<button class="ftile add" data-act="fadd"><span class="fic">${ic('folder-plus')}</span><b>${L('ملف جديد', 'New folder')}</b></button>`;
+  const starter = !fs.length && !ls.length ? `<div class="card lempty">${art('mug', 'art')}<div><h2>${L('مكان واحد لما تريد مشاهدته وسماعه', 'One place for what you want to watch and hear')}</h2><p class="small muted">${L('رتّب روابط يوتيوب والبودكاست في ملفات: دينية، تطوير الذات، تعلّم… ثم افتحها متى وجدت وقتاً.', 'Sort YouTube and podcast links into folders: faith, self-growth, learning… then open them when you have time.')}</p></div><button class="btn" data-act="fstarter">${ic('folder-plus', 'sm')}${L('أنشئ الملفات المقترحة', 'Create suggested folders')}</button></div>` : '';
+  return head + lqForm() + starter + `<div class="sect lsect"><h2>${ic('folder')}${L('ملفاتي', 'My folders')}</h2></div><div class="fgrid">${tiles}</div>`
+    + (ls.length ? `<div class="sect lsect"><h2>${ic('bookmark')}${L('كل الروابط', 'All links')}</h2></div>` + libList(ls, true) : '') + localNote();
+}
+function libCard() {
+  const ls = links(), later = ls.filter(x => x.status !== 'done').sort((a, b) => b.added - a.added);
+  const body = later.length ? `<div class="llist lhome">${later.slice(0, 2).map(l => `<a class="lmini" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${thumb(l)}<span><b>${esc(lTitle(l))}</b><small>${esc((getF(l.folder)?.name ? getF(l.folder).name + ' · ' : '') + srcName(l.host))}</small></span></a>`).join('')}</div>`
+    : `<p class="small muted">${ls.length ? L('أنهيت كل ما في قائمتك! أضف شيئاً جديداً.', 'You finished your whole list! Add something new.') : L('احفظ هنا فيديوهات يوتيوب وحلقات البودكاست لتشاهدها لاحقاً، مرتّبة في ملفات.', 'Save YouTube videos and podcast episodes here for later, sorted into folders.')}</p>`;
+  return `<div class="card dsec lib"><div class="spread"><h2>${ic('library')}${L('مكتبتي', 'My library')}</h2><a class="more" href="#library">${L('افتح', 'Open')} ${arrow()}</a></div>
+   ${later.length ? `<p class="small muted">${L(`${later.filter(x => x.type === 'video').length} للمشاهدة · ${later.filter(x => x.type === 'podcast').length} للاستماع`, `${later.filter(x => x.type === 'video').length} to watch · ${later.filter(x => x.type === 'podcast').length} to listen`)}</p>` : ''}${body}
+   <button class="btn soft sm addt" data-act="ladd">${ic('plus', 'sm')}${L('أضف رابطاً', 'Add a link')}</button></div>`;
+}
+/* screens */
+function sLForm(id, extra) {
+  const l = id ? getL(id) : null, p = l || LN({ ...(extra || {}) }), fs = folders(), tys = LTYPES();
+  const fsel = p.folder && getF(p.folder) ? p.folder : '';
+  return sbar(l ? L('تعديل الرابط', 'Edit link') : L('رابط جديد', 'New link')) + `<form class="form" id="lform" data-id="${l ? esc(l.id) : ''}" novalidate>
+  <div class="lprev" id="l-prev">${p.url ? thumb(p, 'lth big') : ''}</div>
+  <label class="field"><span>${L('الرابط', 'Link')} <em class="req">*</em></span><input type="text" id="l-url" inputmode="url" maxlength="2000" dir="ltr" value="${esc(p.url)}" placeholder="https://youtu.be/…"></label>
+  <label class="field"><span>${L('العنوان', 'Title')}</span><input type="text" id="l-title" maxlength="200" value="${esc(p.title)}" placeholder="${L('مثلاً: درس عن الصبر', 'e.g. A talk on patience')}"><span class="small muted" id="l-tstat" aria-live="polite"></span></label>
+  <div class="field"><span>${L('النوع', 'Type')}</span><div class="cats">${Object.keys(tys).map(t => `<label><input type="radio" name="ltype" value="${t}" ${p.type === t ? 'checked' : ''}><span style="--c:${tys[t].c};--cb:${tys[t].bg}">${ic(tys[t].ic, 'sm')}${esc(tys[t].n)}</span></label>`).join('')}</div></div>
+  <div class="field"><span>${L('الملف', 'Folder')}</span><div class="cats fpick"><label><input type="radio" name="lfold" value="" ${!fsel ? 'checked' : ''}><span>${ic('folder', 'sm')}${L('بدون ملف', 'Unfiled')}</span></label>${fs.map(f => `<label><input type="radio" name="lfold" value="${esc(f.id)}" ${fsel === f.id ? 'checked' : ''}><span style="--cb:${esc(f.color)};--c:var(--deep)">${fIc(f.icon)}${esc(f.name)}</span></label>`).join('')}</div>
+   <input type="text" id="l-newf" maxlength="40" placeholder="${L('أو اكتب اسم ملف جديد…', 'Or type a new folder name…')}" aria-label="${L('ملف جديد', 'New folder')}"></div>
+  <label class="field"><span>${L('ملاحظة', 'Note')} <small class="muted">${L('(اختياري)', '(optional)')}</small></span><textarea id="l-note" maxlength="500" style="min-height:70px" placeholder="${L('لماذا أريد مشاهدته؟ من أرسله لي؟', 'Why do I want to watch it? Who shared it?')}">${esc(p.note)}</textarea></label>
+  <label class="optrow swl"><span>${ic('star')}</span><span><b>${L('في المفضلة', 'Favourite')}</b></span><input type="checkbox" id="l-fav" ${p.fav ? 'checked' : ''}><span class="switch"></span></label>
+  <button class="btn" type="submit">${ic('check', 'sm')}${l ? L('حفظ التغييرات', 'Save changes') : L('احفظ في المكتبة', 'Save to library')}</button>
+  ${l ? `<button type="button" class="btn danger" data-act="ldel" data-id="${esc(l.id)}">${ic('trash2', 'sm')}${L('حذف الرابط', 'Delete link')}</button>` : ''}</form>`;
+}
+function sLDetail(id) {
+  const l = getL(id); if (!l) return null;
+  const ty = LTYPES()[l.type] || LTYPES().other, f = getF(l.folder), done = l.status === 'done';
+  const embed = !window.claude && l.yt && navigator.onLine !== false;
+  return sbar(esc(ty.n), `<button class="ibtn" data-act="ledit" data-id="${esc(l.id)}" aria-label="${L('تعديل', 'Edit')}">${ic('pencil')}</button>`) + `
+  ${embed && ui.lplay === l.id ? `<div class="lembed"><iframe src="https://www.youtube-nocookie.com/embed/${esc(l.yt)}?autoplay=1&rel=0" title="${esc(lTitle(l))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`
+    : embed ? `<button class="lhero" data-act="lplay" data-id="${esc(l.id)}" aria-label="${L('شاهد هنا', 'Play here')}">${thumb(l, 'lth big')}</button>` : `<a class="lhero" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${thumb(l, 'lth big')}</a>`}
+  <div class="card ldh"><h2 class="${done ? 'strike' : ''}">${esc(lTitle(l))}</h2>
+   <div class="tchips"><span class="chp" style="color:${ty.c};background:${ty.bg}">${ic(ty.ic, 'sm')}${esc(ty.n)}</span><span class="chp">${esc(srcName(l.host))}</span>${l.added ? `<span class="chp">${ic('calendar', 'sm')}${esc(I.short(new Date(l.added)))}</span>` : ''}${done && l.doneAt ? `<span class="chp hab">${ic('check', 'sm')}${esc(I.short(new Date(l.doneAt)))}</span>` : ''}</div>
+   ${l.note ? `<p class="prose small hand">${esc(l.note)}</p>` : ''}<p class="lurl" dir="ltr">${esc(l.url)}</p></div>
+  <a class="btn block" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${ic('external-link', 'sm')}${esc(ty.go)} ${l.yt ? L('على يوتيوب', 'on YouTube') : ''}</a>
+  <div class="two"><button class="btn ${done ? 'line' : 'soft'}" data-act="ldone" data-id="${esc(l.id)}" aria-pressed="${done}">${ic(done ? 'undo2' : 'check', 'sm')}${done ? L('أعدها لقائمتي', 'Back to my list') : L('أنهيتها', 'Finished')}</button>
+   <button class="btn soft" data-act="lfav" data-id="${esc(l.id)}" aria-pressed="${l.fav}">${ic('star', 'sm')}${l.fav ? L('في المفضلة', 'Favourite') : L('أضف للمفضلة', 'Favourite it')}</button></div>
+  <div class="card" style="display:grid;gap:10px"><h3>${ic('folder-input', 'sm')} ${L('انقل إلى ملف', 'Move to folder')}</h3>
+   <div class="pills wrap">${[{ id: '', name: L('بدون ملف', 'Unfiled') }, ...folders()].map(x => `<button data-act="lmove" data-id="${esc(l.id)}" data-f="${esc(x.id)}" aria-pressed="${(f?.id || '') === x.id}">${x.icon ? fIc(x.icon) : ''}${esc(x.name)}</button>`).join('')}</div></div>
+  <div class="two"><button class="btn soft" data-act="lcopy" data-id="${esc(l.id)}">${ic('copy', 'sm')}${L('انسخ الرابط', 'Copy link')}</button><button class="btn danger" data-act="ldel" data-id="${esc(l.id)}">${ic('trash2', 'sm')}${L('حذف', 'Delete')}</button></div>`;
+}
+function sFForm(id) {
+  const f = id ? getF(id) : null, v = f || { name: '', icon: FICONS[folders().length % FICONS.length], color: FCOLS[folders().length % FCOLS.length] };
+  return sbar(f ? L('تعديل الملف', 'Edit folder') : L('ملف جديد', 'New folder')) + `<form class="form" id="fdform" data-id="${f ? esc(f.id) : ''}" novalidate>
+  <label class="field"><span>${L('اسم الملف', 'Folder name')} <em class="req">*</em></span><input type="text" id="fd-name" maxlength="40" value="${esc(v.name)}" placeholder="${L('مثلاً: دروس دينية', 'e.g. Faith talks')}"></label>
+  <div class="field"><span>${L('أيقونة', 'Icon')}</span><div class="opts icopt fics">${FICONS.map(n => `<label><input type="radio" name="fdicon" value="${n}" ${v.icon === n ? 'checked' : ''} aria-label="${n}"><span class="emo">${fIc(n)}</span></label>`).join('')}</div></div>
+  <div class="field"><span>${L('اللون', 'Colour')}</span><div class="opts colopt">${FCOLS.map((c, i) => `<label><input type="radio" name="fdcol" value="${c}" ${v.color === c ? 'checked' : ''} aria-label="${L('لون', 'Colour')} ${i + 1}"><span style="--c:${c}"></span></label>`).join('')}</div></div>
+  <button class="btn" type="submit">${ic('check', 'sm')}${f ? L('حفظ', 'Save') : L('أنشئ الملف', 'Create folder')}</button>
+  ${f ? `<button type="button" class="btn danger" data-act="fdel" data-id="${esc(f.id)}">${ic('trash2', 'sm')}${L('حذف الملف', 'Delete folder')}</button>` : ''}</form>`;
+}
+function newFolder(name, icon, color) {
+  const o = { id: uid(), name: name.slice(0, 40), icon: icon || FICONS[folders().length % FICONS.length], color: color || FCOLS[folders().length % FCOLS.length], order: folders().length, created: Date.now() };
+  St.put('folders', o); return o;
+}
+function lPreview() {
+  const p = parseLink($('#l-url')?.value), box = $('#l-prev'); if (!box) return p;
+  box.innerHTML = p ? thumb(LN({ ...p, type: document.querySelector('[name=ltype]:checked')?.value || p.type }), 'lth big') : '';
+  return p;
+}
+let lTimer = 0, lLast = '';
+function lUrlInput(force) {
+  const p = lPreview(); if (!p) return;
+  if (!ui.screen?.arg || force) { const r = document.querySelector(`[name=ltype][value=${p.type}]`); if (r && (force || !ui.lTypeTouched)) { r.checked = true; lPreview(); } }
+  const tt = $('#l-title'); if (!tt || tt.value.trim() || p.url === lLast || window.claude) return;
+  clearTimeout(lTimer);
+  lTimer = setTimeout(async () => {
+    lLast = p.url; const st = $('#l-tstat'); if (st) st.textContent = L('أبحث عن العنوان…', 'Looking up the title…');
+    const t = await fetchTitle(p.url, p.yt), t2 = $('#l-title'), st2 = $('#l-tstat');
+    if (t && t2 && !t2.value.trim() && parseLink($('#l-url')?.value)?.url === p.url) t2.value = t;
+    if (st2) st2.textContent = t ? '' : L('لم أجد العنوان. اكتبه بنفسك.', "Couldn't find the title. Type it yourself.");
+  }, 350);
+}
+function openLinkForm(raw, title) {
+  const p = parseLink(raw);
+  if (!p) { toast(L('هذا لا يبدو رابطاً. انسخ رابط الفيديو أو الحلقة والصقه.', "That doesn't look like a link. Copy the video or episode link and paste it.")); return false; }
+  const dup = links().find(l => l.url === p.url || (p.yt && l.yt === p.yt));
+  if (dup) { openScreen('ldetail', dup.id); toast(L('هذا الرابط محفوظ من قبل', 'This link is already saved')); return true; }
+  ui.lTypeTouched = false; lLast = '';
+  openScreen('lform', null, { ...p, title: (title || '').replace(/^Watch\s+"?|"?\s+on YouTube\s*$/gi, '').trim().slice(0, 200), folder: ui.route === 'library' && ui.lf && ui.lf !== '_none' ? ui.lf : '' });
+  lUrlInput(true);
+  return true;
 }
 
 /* ================= CHALLENGES ================= */
@@ -488,7 +658,7 @@ function vSettings() {
    <button class="btn danger sm" data-act="wipe">${ic('trash2', 'sm')}${L('حذف كل بياناتي نهائياً', 'Delete all my data')}</button></div>
   <div class="card" style="display:grid;gap:6px;justify-items:center;text-align:center">${art('logo', '', 'width:72px')}<b class="brand" style="font-size:28px">HabitBloom</b><p class="script" dir="ltr" style="font-family:Caveat,cursive;font-size:24px">Small steps. Big changes. ${emo('✨')}</p><p class="grow" dir="ltr">Grow Better Every Day ${emo('🤍')}</p><button class="btn line sm" data-act="replay">${L('عرض الجولة التعريفية', 'Replay the intro')}</button></div>`;
 }
-const VIEWS = { today: vToday, habits: vHabits, todo: vTodo, challenges: vChallenges, journal: vJournal, insights: vInsights, settings: vSettings };
+const VIEWS = { library: vLibrary, today: vToday, habits: vHabits, todo: vTodo, challenges: vChallenges, journal: vJournal, insights: vInsights, settings: vSettings };
 const AFTER = {
   insights: () => { drawMood(); if (!moodRO && window.ResizeObserver) { moodRO = new ResizeObserver(() => drawMood()); moodRO.observe($('#view')); } },
   journal: () => jCount('jt')
@@ -711,7 +881,8 @@ const SCREENS = {
   hform: { draw: sHForm }, hdetail: { live: 1, draw: sHDetail }, hidden: { live: 1, draw: sHidden }, cal: { live: 1, draw: sCal },
   cform: { draw: sCForm, after: updEnd }, cdetail: { live: 1, draw: sCDetail }, cdone: { draw: sCDone },
   jwrite: { draw: sJWrite, after: () => jCount('jw') }, edetail: { live: 1, draw: sEDetail }, pin: { draw: sPin }, imp: { draw: sImport },
-  tform: { draw: sTForm }, tdetail: { live: 1, draw: sTDetail }, focus: { draw: sFocus }
+  tform: { draw: sTForm }, tdetail: { live: 1, draw: sTDetail }, focus: { draw: sFocus },
+  lform: { draw: sLForm }, ldetail: { live: 1, draw: sLDetail }, fdform: { draw: sFForm }
 };
 
 /* ================= ONBOARDING ================= */
@@ -908,6 +1079,35 @@ function setChalDay(id, i) {
   if (x.state === 'active' && i === x.cur && c.done[i]) toast(L(`اليوم ${i} من ${c.len}: أحسنت!`, `Day ${i} of ${c.len}: nice work!`));
 }
 const ACT = {
+  lf: d => { ui.lf = d.v; ui.lq = ''; ui.ls = 'later'; render(true); scrollTo(0, 0); },
+  ls: d => { ui.ls = d.v; render(true); },
+  lt: d => { ui.lt = d.v; render(true); },
+  ladd: () => { ui.lTypeTouched = false; lLast = ''; openScreen('lform', null, { folder: ui.route === 'library' && ui.lf && ui.lf !== '_none' ? ui.lf : '' }); $('#l-url')?.focus(); },
+  lpaste: async () => { try { const t = await navigator.clipboard.readText(); if (t) { $('#lq-url').value = t.trim(); openLinkForm(t); } } catch (e) { toast(L('اسمح باللصق، أو الصق الرابط بنفسك في الخانة.', 'Allow pasting, or paste the link into the box yourself.')); } },
+  ldetail: d => { ui.lplay = null; openScreen('ldetail', d.id); },
+  ledit: d => { ui.lTypeTouched = true; openScreen('lform', d.id); },
+  lplay: d => { ui.lplay = d.id; drawScreen(false); },
+  ldone: d => {
+    const l = getL(d.id); if (!l) return; const was = { ...S.links[d.id] };
+    l.status = l.status === 'done' ? 'later' : 'done'; l.doneAt = l.status === 'done' ? Date.now() : 0; save('links', l);
+    toast(l.status === 'done' ? (l.type === 'podcast' ? L('أحسنت! حلقة أخرى انتهت', 'Nice! Another episode done') : L('أحسنت! نُقل إلى «أنهيتها»', 'Nice! Moved to Finished')) + ' 🌸' : L('عاد إلى قائمتك', 'Back on your list'), () => { St.put('links', was); render(true); });
+  },
+  lfav: d => { const l = getL(d.id); if (!l) return; l.fav = !l.fav; save('links', l); },
+  lmove: d => { const l = getL(d.id); if (!l) return; l.folder = d.f; save('links', l); toast(d.f ? L(`نُقل إلى «${getF(d.f).name}»`, `Moved to "${getF(d.f).name}"`) : L('أُخرج من الملف', 'Removed from folder')); },
+  lcopy: d => { const l = getL(d.id); if (l) copyText(l.url, L('نُسخ الرابط', 'Link copied')); },
+  ldel: async d => { const l = getL(d.id); if (!l) return; if (await ask({ title: L(`حذف «${lTitle(l)}»؟`, `Delete "${lTitle(l)}"?`), ok: L('حذف', 'Delete'), danger: 1 })) { if (ui.screen) closeScreen(); remove('links', d.id, L('حُذف الرابط', 'Link deleted')); } },
+  fadd: () => openScreen('fdform'),
+  fedit: d => openScreen('fdform', d.id),
+  fdel: async d => {
+    const f = getF(d.id); if (!f) return; const inside = links().filter(l => l.folder === f.id);
+    if (!await ask({ title: L(`حذف ملف «${f.name}»؟`, `Delete the "${f.name}" folder?`), text: inside.length ? L(`لن تُحذف روابطه (${inside.length})، بل تنتقل إلى «بدون ملف».`, `Its ${inside.length} links are kept and move to "Unfiled".`) : L('الملف فارغ.', 'The folder is empty.'), ok: L('حذف الملف', 'Delete folder'), danger: 1 })) return;
+    inside.forEach(l => St.put('links', { ...S.links[l.id], folder: '' })); St.del('folders', f.id); closeScreen(); ui.lf = ''; render(true);
+    toast(L('حُذف الملف', 'Folder deleted'), () => { St.put('folders', f); inside.forEach(l => St.put('links', { ...S.links[l.id], folder: f.id })); render(true); });
+  },
+  fstarter: () => {
+    [[L('دينية', 'Faith'), 'mosque', '#B8D8C5'], [L('تطوير الذات', 'Self-growth'), 'sprout', '#F5C6A5'], [L('بودكاست', 'Podcasts'), 'music', '#D9C8EA'], [L('تعلّم', 'Learning'), 'book', '#A9D5D2']].forEach(([n, i, c]) => newFolder(n, i, c));
+    render(true); toast(L('أُنشئت 4 ملفات. عدّلها كما تحب.', '4 folders created. Rename them as you like.'));
+  },
   ttab: d => { ui.ttab = d.v; render(true); },
   treorder: () => { ui.treorder = !ui.treorder; render(true); },
   tip: () => { ui.tip = (ui.tip ?? new Date().getDate()) + 1; render(true); },
@@ -1007,7 +1207,7 @@ const ACT = {
   copyjson: () => copyText(backup(), L('نُسخت بياناتك كنص JSON', 'Your data was copied as JSON')),
   import: () => openScreen('imp'),
   demo: async () => { if (!isEmpty() && !await ask({ title: L('إضافة بيانات تجريبية؟', 'Add sample data?'), text: L('ستُضاف عادات وتحديات وتدوينات تجريبية إلى جانب بياناتك.', 'Sample habits, challenges and entries will be added next to yours.'), ok: L('إضافة', 'Add') })) return; loadDemo(); location.hash = 'today'; render(true); toast(L('أُضيفت البيانات التجريبية', 'Sample data added')); },
-  wipe: async () => { const w = L('حذف', 'DELETE'); if (await ask({ title: L('حذف كل بياناتك نهائياً؟', 'Permanently delete all your data?'), text: L(`ستُحذف كل العادات والتحديات والمهام واليوميات والإعدادات بلا رجعة. اكتب «${w}» للتأكيد. ننصح بتنزيل نسخة احتياطية أولاً.`, `All habits, challenges, tasks, journal entries and settings will be erased for good. Type ${w} to confirm. Download a backup first if unsure.`), ok: L('حذف نهائي', 'Delete forever'), danger: 1, typed: w })) { St.wipe(); ui.unlocked = false; closeScreen(); ui.onb = 0; drawOnb(); render(true); } },
+  wipe: async () => { const w = L('حذف', 'DELETE'); if (await ask({ title: L('حذف كل بياناتك نهائياً؟', 'Permanently delete all your data?'), text: L(`ستُحذف كل العادات والتحديات والمهام واليوميات وروابط المكتبة والإعدادات بلا رجعة. اكتب «${w}» للتأكيد. ننصح بتنزيل نسخة احتياطية أولاً.`, `All habits, challenges, tasks, journal entries, library links and settings will be erased for good. Type ${w} to confirm. Download a backup first if unsure.`), ok: L('حذف نهائي', 'Delete forever'), danger: 1, typed: w })) { St.wipe(); ui.unlocked = false; closeScreen(); ui.onb = 0; drawOnb(); render(true); } },
   replay: () => { ui.onb = 0; drawOnb(); },
   'onb-next': () => { ui.onb++; drawOnb(); },
   'onb-skip': () => { ui.onb = 4; drawOnb(); },
@@ -1084,6 +1284,29 @@ document.addEventListener('submit', async e => {
     setPrefs({ focus: text ? { k: H.tk(), text } : { k: H.tk(), tid } }); closeScreen(); render(true);
     toast(L('ثُبّتت أولوية اليوم. خطوة بخطوة!', 'Focus set. One step at a time!') + ' ⭐');
 
+  } else if (f.id === 'lqform') {
+    const inp = $('#lq-url'); if (!inp.value.trim()) { inp.focus(); return; }
+    if (openLinkForm(inp.value)) inp.value = '';
+  } else if (f.id === 'lform') {
+    const p = parseLink($('#l-url').value); if (!p) { toast(L('أدخل رابطاً صحيحاً يبدأ بـ https://', 'Enter a valid link starting with https://')); $('#l-url').focus(); return; }
+    const old = f.dataset.id ? getL(f.dataset.id) : null;
+    const dup = links().find(l => l.id !== old?.id && (l.url === p.url || (p.yt && l.yt === p.yt)));
+    if (dup) { toast(L('هذا الرابط محفوظ من قبل', 'This link is already saved')); openScreen('ldetail', dup.id); return; }
+    let folder = document.querySelector('[name=lfold]:checked')?.value || '';
+    const nf = $('#l-newf').value.trim();
+    if (nf) folder = (folders().find(x => x.name.trim().toLowerCase() === nf.toLowerCase()) || newFolder(nf)).id;
+    const o = { ...(old || { id: uid(), status: 'later', added: Date.now(), doneAt: 0 }), url: p.url, host: p.host, yt: p.yt, type: document.querySelector('[name=ltype]:checked')?.value || p.type,
+      title: $('#l-title').value.trim(), note: $('#l-note').value.trim(), folder, fav: $('#l-fav').checked };
+    St.put('links', o); ui.lplay = null;
+    if (old) openScreen('ldetail', o.id); else closeScreen();
+    render(true);
+    toast(old ? L('حُفظت التغييرات', 'Changes saved') : L(`حُفظ في ${getF(folder) ? '«' + getF(folder).name + '»' : 'مكتبتك'}`, `Saved to ${getF(folder) ? '"' + getF(folder).name + '"' : 'your library'}`) + ' 📚');
+  } else if (f.id === 'fdform') {
+    const name = $('#fd-name').value.trim(); if (!name) { $('#fd-name').focus(); return; }
+    const old = f.dataset.id ? getF(f.dataset.id) : null, icon = document.querySelector('[name=fdicon]:checked')?.value, color = document.querySelector('[name=fdcol]:checked')?.value;
+    if (folders().some(x => x.id !== old?.id && x.name.trim().toLowerCase() === name.toLowerCase())) { toast(L('لديك ملف بهذا الاسم', 'You already have a folder with that name')); return; }
+    if (old) St.put('folders', { ...old, name, icon, color }); else { const n = newFolder(name, icon, color); if (ui.route === 'library') ui.lf = n.id; }
+    closeScreen(); render(true); toast(old ? L('حُفظ الملف', 'Folder saved') : L('أُنشئ الملف', 'Folder created'));
   } else if (f.id === 'jt-form') saveJournal('jt', false);
   else if (f.id === 'jw-form') saveJournal('jw', false);
   else if (f.id === 'pinform') {
@@ -1094,7 +1317,7 @@ document.addEventListener('submit', async e => {
   } else if (f.id === 'impform') {
     let data; try { data = JSON.parse($('#imp-text').value); } catch (err) { toast(L('المحتوى ليس نسخة صالحة', 'That is not a valid backup')); return; }
     let n = 0;
-    for (const c of ['habits', 'challenges', 'journal', 'tasks']) for (const o of Array.isArray(data[c]) ? data[c] : []) if (o && typeof o === 'object' && typeof o.id === 'string') { St.put(c, o); n++; }
+    for (const c of ['habits', 'challenges', 'journal', 'tasks', 'links', 'folders']) for (const o of Array.isArray(data[c]) ? data[c] : []) if (o && typeof o === 'object' && typeof o.id === 'string') { St.put(c, o); n++; }
     if (data.settings && typeof data.settings === 'object') setPrefs({ name: String(data.settings.name || prefs().name || ''), lang: data.settings.lang === 'en' ? 'en' : prefs().lang || I.lang, hard: data.settings.hard || prefs().hard || {} });
     closeScreen(); render(true); toast(L(`استُورد ${n} عنصراً`, `Imported ${n} items`));
   }
@@ -1110,6 +1333,9 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'jq') { ui.jq = t.value; render(); }
+  else if (t.id === 'lq') { ui.lq = t.value; render(true); }
+  else if (t.id === 'l-url') lUrlInput(false);
+  else if (t.name === 'ltype') { ui.lTypeTouched = true; lPreview(); }
   else if (t.id === 'jt-text') jCount('jt');
   else if (t.id === 'jw-text') jCount('jw');
   else if (t.name === 'hfreq') { $('#h-days').classList.toggle('off', t.value !== 'custom'); if (t.value !== 'custom') document.querySelectorAll('[name=hday]').forEach(x => x.checked = true); }
@@ -1228,7 +1454,7 @@ function loadDemoTasks() {
 
 function backup() {
   const p = { ...prefs() }; delete p.pinHash;
-  return JSON.stringify({ app: 'HabitBloom', version: 3, exported: new Date().toISOString(), habits: Object.values(S.habits), challenges: Object.values(S.challenges), journal: Object.values(S.journal), tasks: Object.values(S.tasks || {}), settings: p }, null, 2);
+  return JSON.stringify({ app: 'HabitBloom', version: 3, exported: new Date().toISOString(), habits: Object.values(S.habits), challenges: Object.values(S.challenges), journal: Object.values(S.journal), tasks: Object.values(S.tasks || {}), links: Object.values(S.links || {}), folders: Object.values(S.folders || {}), settings: p }, null, 2);
 }
 async function exportData() {
   const data = backup();
@@ -1311,7 +1537,7 @@ function loadDemo() {
 const hot = window.claude?.hot;
 function formVals() {
   const o = {};
-  document.querySelectorAll('#screen-root input, #screen-root textarea, #screen-root select, #onb-root input, #jt-form input, #jt-form textarea, #tq-text').forEach(e => {
+  document.querySelectorAll('#screen-root input, #screen-root textarea, #screen-root select, #onb-root input, #jt-form input, #jt-form textarea, #tq-text, #lq-url').forEach(e => {
     if (e.type === 'password' || e.type === 'file') return;
     if (e.type === 'radio') { if (e.checked) o['r:' + e.name] = e.value; }
     else if (e.id) o[e.id] = e.type === 'checkbox' ? e.checked : e.value;
@@ -1327,7 +1553,7 @@ function applyVals(o) {
   const f = document.querySelector('[name=hfreq]:checked'); if (f) $('#h-days').classList.toggle('off', f.value !== 'custom');
   jCount('jt'); jCount('jw'); updEnd();
 }
-hot?.snapshot?.(() => ({ route: ui.route, screen: ui.screen, form: formVals(), onb: ui.onb, ctab: ui.ctab, itab: ui.itab, range: ui.range, ttab: ui.ttab }));
+hot?.snapshot?.(() => ({ route: ui.route, screen: ui.screen, form: formVals(), onb: ui.onb, ctab: ui.ctab, itab: ui.itab, range: ui.range, ttab: ui.ttab, lf: ui.lf }));
 
 async function start(d) {
   d = d || {};
@@ -1337,10 +1563,13 @@ async function start(d) {
   ready = true;
   I.set(prefs().lang || 'ar');
   Voice.init();
-  Object.assign(ui, { ctab: d.ctab || 'active', itab: d.itab || 'overview', range: d.range || 'month', ttab: d.ttab || 'today' });
+  Object.assign(ui, { ctab: d.ctab || 'active', itab: d.itab || 'overview', range: d.range || 'month', ttab: d.ttab || 'today', lf: d.lf || '' });
   const h = location.hash.slice(1); ui.route = ROUTES.includes(h) ? h : 'today';
+  let shared = null;
+  try { const q = new URLSearchParams(location.search); const raw = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' '); if (raw) { shared = { raw, title: q.get('title') && !/^https?:/i.test(q.get('title')) ? q.get('title') : '' }; history.replaceState(null, '', location.pathname + '#library'); ui.route = 'library'; } } catch (e) {}
   render(true);
-  if (d.screen && SCREENS[d.screen.type]) { ui.screen = d.screen; drawScreen(true); }
+  if (shared) openLinkForm(shared.raw, shared.title);
+  else if (d.screen && SCREENS[d.screen.type]) { ui.screen = d.screen; drawScreen(true); }
   if (d.onb != null) { ui.onb = d.onb; drawOnb(); }
   else if (!prefs().onboarded && isEmpty()) { ui.onb = 0; drawOnb(); }
   if (d.form) applyVals(d.form);
@@ -1348,6 +1577,7 @@ async function start(d) {
   setInterval(() => { if (!ui.screen && (ui.route === 'today' || ui.route === 'todo') && !document.activeElement?.matches('input,textarea')) render(true); }, 60000);
 }
 addEventListener('hashchange', route);
+document.addEventListener('error', e => { const t = e.target; if (t?.tagName === 'IMG' && t.parentNode?.classList?.contains('lth')) { t.parentNode.classList.add('noimg'); t.remove(); } }, true);
 addEventListener('claude:export', e => e.detail.setRows('#view', entries().map(x => ({ [L('التاريخ', 'Date')]: x.date, [L('المزاج', 'Mood')]: moodOf(x.mood) ? I.name(moodOf(x.mood)) : '', [L('التدوينة', 'Entry')]: x.text, [L('الامتنان', 'Gratitude')]: (x.grat || []).filter(Boolean).join(', ') }))));
 hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 }

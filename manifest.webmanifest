@@ -1,7 +1,7 @@
 {
   "name": "HabitBloom — عاداتي ويومياتي",
   "short_name": "HabitBloom",
-  "description": "عاداتك وتحدياتك ويومياتك في مكان واحد. Small steps. Big changes.",
+  "description": "عاداتك وتحدياتك ومهامك ويومياتك ومكتبة روابطك في مكان واحد. Small steps. Big changes.",
   "id": "./",
   "start_url": "./#today",
   "scope": "./",
@@ -11,14 +11,72 @@
   "lang": "ar",
   "background_color": "#F9EDEA",
   "theme_color": "#1E474D",
-  "categories": ["lifestyle", "productivity", "health"],
+  "categories": [
+    "lifestyle",
+    "productivity",
+    "health"
+  ],
   "icons": [
-    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "img/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "img/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "اكتب يومياتك", "short_name": "اليوميات", "url": "./#journal", "icons": [{ "src": "img/icon-192.png", "sizes": "192x192" }] },
-    { "name": "التحديات", "url": "./#challenges", "icons": [{ "src": "img/icon-192.png", "sizes": "192x192" }] }
-  ]
+    {
+      "name": "مكتبتي: بودكاست وفيديوهات",
+      "short_name": "مكتبتي",
+      "url": "./#library",
+      "icons": [
+        {
+          "src": "img/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "اكتب يومياتك",
+      "short_name": "اليوميات",
+      "url": "./#journal",
+      "icons": [
+        {
+          "src": "img/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "التحديات",
+      "url": "./#challenges",
+      "icons": [
+        {
+          "src": "img/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }
