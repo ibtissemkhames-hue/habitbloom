@@ -148,17 +148,19 @@ function vToday() {
   const pitems = todayProgItems(), pd = pitems.filter(x => x.done).length;
   const od = tasks().filter(x => T.overdue(x, k)).map(x => ({ t: x, k: x.date }));
   const top = [...od, ...tn.l.sort(T.sorter(k)).map(x => ({ t: x, k }))];
-  const parts = [['habits', doneN, planned.length], ['plan', pd, pitems.length], ['tasks', tn.d, tn.n]].filter(x => !hid.has(x[0]));
+  const cact0 = chals().map(c => ({ c, x: H.chal(c) })).filter(o => o.x.state === 'active');
+  const parts = [['habits', doneN, planned.length], ['plan', pd, pitems.length], ['chal', cact0.filter(o => o.c.done[o.x.cur]).length, cact0.length], ['tasks', tn.d, tn.n]].filter(x => !hid.has(x[0]));
   const D = parts.reduce((a, x) => a + x[1], 0), N = parts.reduce((a, x) => a + x[2], 0), P = N ? D / N : 0;
-  const nothing = !allHabits().length && !progs().length && !tasks().length;
+  const nothing = !allHabits().length && !progs().length && !tasks().length && !chals().length;
   const prog = nothing ? '' : `<div class="card tprogc">${ring(P, 'm all', N ? `<b>${Math.round(P * 100)}%</b>` : ic('sprout'))}<div class="tpt"><h2>${N && D === N ? L('أنجزت كل شيء اليوم!', 'All done today!') + ' ' + emo('🎉') : L('تقدّم اليوم', "Today's progress")}</h2><span class="muted small">${N ? L(`${D} من ${N} منجزة`, `${D} of ${N} done`) : L('لا شيء مخطط لليوم', 'Nothing planned today')}</span>
-   <div class="tmc">${parts.filter(x => x[2]).map(([key, d, n]) => `<span><b>${d}/${n}</b>${{ habits: L('عادات', 'habits'), plan: L('برامج', 'plans'), tasks: L('مهام', 'tasks') }[key]}</span>`).join('')}</div></div></div>`;
-  const f = pr.focus && pr.focus.k === k ? pr.focus : null, ft = f?.tid ? getT(f.tid) : null;
-  const fText = ft ? ft.name : f?.text, fk = ft ? T.focusKey(ft, k) : null, fDone = ft ? !!ft.done[fk] : !!f?.done;
+   <div class="tmc">${parts.filter(x => x[2]).map(([key, d, n]) => `<span><b>${d}/${n}</b>${{ habits: L('عادات', 'habits'), plan: L('برامج', 'plans'), chal: L('تحديات', 'challenges'), tasks: L('مهام', 'tasks') }[key]}</span>`).join('')}</div></div></div>`;
+  const f = pr.focus && pr.focus.k === k ? pr.focus : null, fi = f ? focusInfo(f, k) : null;
   const focus = `<div class="card focus"><h3>${emo('⭐')} ${L('أولوية اليوم', "Today's priority")}</h3>
-   ${fText ? `<div class="fbox ${fDone ? 'done' : ''}"><span class="ft">${ic('target', 'sm')}<span>${esc(fText)}</span></span><button class="fgo" data-act="${ft ? 'tchk' : 'focusdone'}" ${ft ? `data-id="${esc(ft.id)}" data-k="${fk}"` : ''} aria-pressed="${fDone}" aria-label="${fDone ? L('تراجع', 'Undo') : L('تمّت', 'Done')}">${ic(fDone ? 'check' : 'arrow-right')}</button></div>
+   ${fi ? `<div class="fbox ${fi.done ? 'done' : ''}"><span class="ft">${ic('target', 'sm')}<span>${esc(fi.name)}${fi.sub ? `<small>${esc(fi.sub)}</small>` : ''}</span></span><button class="fgo" ${fi.attrs} aria-pressed="${fi.done}" aria-label="${fi.done ? L('تراجع', 'Undo') : L('تمّت', 'Done')}">${ic(fi.done ? 'check' : 'arrow-right')}</button></div>
    <button class="linkb" data-act="focus">${ic('pencil', 'sm')}${L('غيّر الأولوية', 'Change')}</button>`
-   : `<button class="fbox empty" data-act="focus"><span class="ft">${ic('target', 'sm')}<span>${L('اختر أهم شيء اليوم', 'Pick the one thing that matters')}</span></span><span class="fgo">${ic('plus')}</span></button>`}</div>`;
+   : `<button class="fbox empty" data-act="focus"><span class="ft">${ic('target', 'sm')}<span>${L('اختر أهم شيء اليوم', 'Pick the one thing that matters')}<small>${L('سأقترح عليك من مهامك وعاداتك وبرامجك وتحدياتك', 'I’ll suggest from your tasks, habits, plans and challenges')}</small></span></span><span class="fgo">${ic('plus')}</span></button>`}</div>`;
+  /* challenges running today */
+  const cact = chals().map(c => ({ c, x: H.chal(c) })).filter(o => o.x.state === 'active'), cd = cact.filter(o => o.c.done[o.x.cur]).length;
   const sec = (key, icon, title, d, n, link, body, extra = '') => hid.has(key) ? '' : `<details class="card tsec" data-sec="${key}" ${ui.fold?.[key] ? '' : 'open'}><summary><span class="tsh">${icon}<b>${title}</b>${n ? `<em class="${d === n ? 'ok' : ''}">${d}/${n}</em>` : ''}</span><span class="tsm">${ic('chevron-down', 'sm')}</span></summary><div class="tsb">${body}${extra}${link}</div></details>`;
   const more = (href, l) => `<a class="more" href="${href}">${l} ${arrow()}</a>`;
   let body = '';
@@ -169,6 +171,8 @@ function vToday() {
       planned.length ? `<div class="hmini">${planned.map(h => hRow(h, t, k, hd)).join('')}</div>` : `<p class="muted small">${allHabits().length ? L('لا عادات مجدولة اليوم. يوم راحة!', 'No habits scheduled today. Rest day!') + ' ' + emo('🌿') : L('لا عادات بعد.', 'No habits yet.')} <button class="linkb" data-act="hadd">${ic('plus', 'sm')}${L('أضف عادة', 'Add a habit')}</button></p>`);
     body += progs().length ? sec('plan', ic('calendar-days'), L('البرامج', 'Plans'), pd, pitems.length, more('#programs', L('كل البرامج', 'All plans')),
       pitems.length ? `<div class="plist">${pitems.map(x => pItemRow(x.p, x.it, x.k, { home: 1 })).join('')}</div>` : `<p class="muted small">${L('لا شيء في برامجك اليوم.', 'Nothing in your plans today.')}</p>`) : '';
+    body += cact.length ? sec('chal', ic('trophy'), L('التحديات', 'Challenges'), cd, cact.length, more('#challenges', L('كل التحديات', 'All challenges')),
+      `<div class="cmini">${cact.map(({ c, x }) => { const on = !!c.done[x.cur]; return `<div class="cm ${on ? 'done' : ''}"><span class="cmi">${art(c.art || 'cupcake', '')}</span><button class="cmn" data-act="cdetail" data-id="${esc(c.id)}"><b>${esc(c.name)}</b><small>${L(`اليوم ${x.cur} من ${c.len}`, `Day ${x.cur} of ${c.len}`)} · ${Math.round(x.pct * 100)}%</small></button><button class="tchk ${on ? 'on' : ''}" data-act="cday" data-id="${esc(c.id)}" data-i="${x.cur}" aria-pressed="${on}" aria-label="${esc(c.name)}">${on ? ic('check') : ''}</button></div>`; }).join('')}</div>`) : '';
     body += sec('tasks', ic('square-check-big'), L('المهام', 'Tasks'), tn.d, tn.n, more('#todo', L('كل المهام', 'All tasks')),
       top.length ? `<div class="tmini">${top.map(o => tMini(o.t, o.k)).join('')}</div>` : `<p class="muted small">${L('لا مهام لليوم.', 'No tasks for today.')}</p>`, `<button class="btn soft sm addt" data-act="tadd">${ic('plus', 'sm')}${L('أضف مهمة', 'Add task')}</button>`);
   }
@@ -1010,7 +1014,7 @@ function vSettings() {
    <div class="field"><span>${L('خط اليوميات', 'Journal font')}</span><div class="pills hands">${[['ruqaa', 'خط الرقعة', 'Ruqaa'], ['marhey', 'خط عفوي', 'Casual'], ['none', 'خط عادي', 'Plain']].map(([v, ar, en]) => `<button data-act="hand" data-v="${v}" data-hand-demo="${v}" aria-pressed="${(p.hand || 'marhey') === v}">${L(ar, en)}</button>`).join('')}</div></div>
    <label class="field"><span>${L('لهجة التسجيل الصوتي', 'Voice journal dialect')}</span><select id="p-dialect">${Voice.DIALECTS.map(o => `<option value="${o.v}" ${(p.dialect || 'ma') === o.v ? 'selected' : ''}>${esc(L(o.ar, o.en))}</option>`).join('')}</select></label></div>
   <div class="card" style="display:grid;gap:10px"><h2>${emo('🏡')} ${L('الصفحة الرئيسية', 'Home screen')}</h2><p class="small muted">${L('اختر البطاقات التي تظهر في الرئيسية.', 'Choose which cards appear on Home.')}</p>
-   ${[['focus', L('أولوية اليوم', "Today's priority")], ['habits', L('العادات', 'Habits')], ['plan', L('البرامج', 'Plans')], ['tasks', L('المهام', 'Tasks')], ['journal', L('سطر اليوميات', 'Journal line')]].map(([v, l]) => { const on = !(p.hideHome || []).includes(v); return `<div class="toggle"><b>${l}</b><button class="switch" role="switch" aria-checked="${on}" data-act="hometog" data-v="${v}" aria-label="${esc(l)}"></button></div>`; }).join('')}</div>
+   ${[['focus', L('أولوية اليوم', "Today's priority")], ['habits', L('العادات', 'Habits')], ['plan', L('البرامج', 'Plans')], ['chal', L('التحديات', 'Challenges')], ['tasks', L('المهام', 'Tasks')], ['journal', L('سطر اليوميات', 'Journal line')]].map(([v, l]) => { const on = !(p.hideHome || []).includes(v); return `<div class="toggle"><b>${l}</b><button class="switch" role="switch" aria-checked="${on}" data-act="hometog" data-v="${v}" aria-label="${esc(l)}"></button></div>`; }).join('')}</div>
   <div class="card" style="display:grid;gap:12px"><h2>${emo('🔒')} ${L('الخصوصية', 'Privacy')}</h2>
    <div class="toggle"><div><b>${L('قفل اليوميات برمز سرّي', 'Lock journal with a PIN')}</b><p class="small muted">${L('يُطلب عند فتح اليوميات. هو قفل للشاشة وليس تشفيراً.', 'Asked when you open the journal. A screen lock, not encryption.')}</p></div><button class="switch" role="switch" aria-checked="${!!p.pinHash}" data-act="${p.pinHash ? 'pinremove' : 'pinset'}" aria-label="PIN"></button></div>
    ${p.pinHash ? `<button class="btn soft sm" data-act="pinset">${L('تغيير الرمز', 'Change PIN')}</button>` : ''}
@@ -1233,12 +1237,33 @@ function sTDetail(id, extra) {
   ${hist}
   <div class="two"><button class="btn soft" data-act="tedit" data-id="${esc(t.id)}">${ic('pencil', 'sm')}${L('تعديل', 'Edit')}</button><button class="btn danger" data-act="tdel" data-id="${esc(t.id)}">${ic('trash2', 'sm')}${L('حذف', 'Delete')}</button></div>`;
 }
+/* today's priority: can point at a task, habit, plan item or challenge, or be free text */
+function focusOpts(k) {
+  const t = H.today(), hd = hard(), out = [];
+  const { od, td, nd } = todoLists();
+  [...od, ...td, ...nd].filter((x, i, a) => a.findIndex(y => y.id === x.id) === i).forEach(x => { const fk = T.focusKey(x, k); if (x.done[fk]) return; const late = T.overdue(x, k); out.push({ v: `t|${x.id}|`, src: 't', name: x.name, sub: late ? L('متأخرة', 'Overdue') : CAT()[x.cat].n, score: late ? 6 : x.pri === 'high' ? 5 : x.pri === 'med' ? 2 : 1, icon: ic(CAT()[x.cat].ic, 'sm') }); });
+  habits().filter(h => H.status(h, t, hd) === 'pending').forEach(h => out.push({ v: `h|${h.id}|`, src: 'h', name: h.name, sub: h.priority ? L('عادة أولوية', 'Priority habit') : L('عادة', 'Habit'), score: h.priority ? 4 : 1.5, icon: `<span class="emo">${hEmoji(h)}</span>` }));
+  todayProgItems().filter(x => !x.done).forEach(x => out.push({ v: `p|${x.p.id}|${x.it.id}`, src: 'p', name: x.it.t, sub: x.p.name, score: x.p.kind === 'quran' && x.it.id === 'n' ? 4.5 : x.p.kind === 'study' ? 3 : 1.5, icon: pIc(itemIc(x.p, x.it)) }));
+  chals().map(c => ({ c, x: H.chal(c) })).filter(o => o.x.state === 'active' && !o.c.done[o.x.cur]).forEach(({ c, x }) => out.push({ v: `c|${c.id}|`, src: 'c', name: c.name, sub: L(`تحدٍّ · اليوم ${x.cur} من ${c.len}`, `Challenge · day ${x.cur} of ${c.len}`), score: x.cur > c.len - 3 ? 4 : 3, icon: emo('🏆') }));
+  return out;
+}
+function focusInfo(f, k) {
+  const src = f.src || (f.tid ? 't' : 'x'), id = f.id || f.tid;
+  if (src === 't') { const t = getT(id); if (!t) return null; const fk = T.focusKey(t, k); return { name: t.name, sub: L('مهمة', 'Task'), done: !!t.done[fk], attrs: `data-act="tchk" data-id="${esc(t.id)}" data-k="${fk}"` }; }
+  if (src === 'h') { const h = getH(id); if (!h) return null; const tg = H.target(h), v = H.val(h, k); return { name: h.name, sub: tg > 1 ? `${Math.min(v, tg)}/${tg} ${h.unit}` : L('عادة', 'Habit'), done: H.isDone(h, k), attrs: `data-act="check" data-id="${esc(h.id)}"` }; }
+  if (src === 'p') { const x = todayProgItems().find(o => o.p.id === id && o.it.id === f.it); if (!x) return null; return { name: x.it.t, sub: x.p.name, done: x.done, attrs: `data-act="pchk" data-id="${esc(id)}" data-it="${esc(f.it)}" data-k="${k}"` }; }
+  if (src === 'c') { const c = getC(id); if (!c) return null; const x = H.chal(c); return { name: c.name, sub: L(`اليوم ${x.cur} من ${c.len}`, `Day ${x.cur} of ${c.len}`), done: !!c.done[x.cur], attrs: `data-act="cday" data-id="${esc(c.id)}" data-i="${x.cur}"` }; }
+  return f.text ? { name: f.text, sub: '', done: !!f.done, attrs: 'data-act="focusdone"' } : null;
+}
 function sFocus() {
-  const k = H.tk(), f = prefs().focus?.k === k ? prefs().focus : null, { od, td, nd } = todoLists();
-  const opts = [...od, ...td, ...nd].filter((t, i, a) => a.findIndex(x => x.id === t.id) === i);
-  return sbar(L('تركيز اليوم', "Today's focus")) + `<form class="form" id="fform"><div class="card focus" style="text-align:center"><p>${emo('⭐', 'font-size:34px')}</p><h2>${L('ما أهم شيء تريد إنجازه اليوم؟', 'What matters most today?')}</h2><p class="small muted">${L('شيء واحد فقط. إن أنجزته، فيومك ناجح.', 'Just one thing. If you do it, the day is a win.')}</p></div>
-  ${opts.length ? `<div class="field"><span>${L('اختر من مهامك', 'Pick one of your tasks')}</span><div class="fopts">${opts.map(t => `<label><input type="radio" name="ftask" value="${esc(t.id)}" ${f?.tid === t.id ? 'checked' : ''}><span style="--c:${CAT()[t.cat].c};--cb:${CAT()[t.cat].bg}"><span class="tic">${ic(CAT()[t.cat].ic, 'sm')}</span>${esc(t.name)}</span></label>`).join('')}</div></div>` : ''}
-  <label class="field"><span>${opts.length ? L('أو اكتبها بنفسك', 'Or write your own') : L('أولويتي اليوم', 'My priority today')}</span><input type="text" id="f-text" maxlength="120" value="${esc(f && !f.tid ? f.text : '')}" placeholder="${L('مثلاً: إنهاء مراجعة درس القلب', 'e.g. Finish reviewing the cardiology lesson')}"></label>
+  const k = H.tk(), f = prefs().focus?.k === k ? prefs().focus : null, cur = f ? `${f.src || (f.tid ? 't' : 'x')}|${f.id || f.tid || ''}|${f.it || ''}` : '';
+  const opts = focusOpts(k), sug = opts.slice().sort((a, b) => b.score - a.score).slice(0, 3), rest = opts.filter(o => !sug.includes(o));
+  const opt = o => `<label><input type="radio" name="fsel" value="${esc(o.v)}" ${cur === o.v ? 'checked' : ''}><span class="fo"><span class="tic">${o.icon}</span><span class="fon"><b>${esc(o.name)}</b><small>${esc(o.sub)}</small></span></span></label>`;
+  const grp = (src, title) => { const l = rest.filter(o => o.src === src); return l.length ? `<h3 class="fgt">${title}</h3><div class="fopts">${l.map(opt).join('')}</div>` : ''; };
+  return sbar(L('أولوية اليوم', "Today's priority")) + `<form class="form" id="fform"><div class="card focus" style="text-align:center"><p>${emo('⭐', 'font-size:34px')}</p><h2>${L('ما أهم شيء تريد إنجازه اليوم؟', 'What matters most today?')}</h2><p class="small muted">${L('شيء واحد فقط. إن أنجزته، فيومك ناجح.', 'Just one thing. If you do it, your day is a win.')}</p></div>
+  ${sug.length ? `<div class="field fsug"><span>${emo('✨')} ${L('مقترحات لك', 'Suggested for you')}</span><div class="fopts">${sug.map(opt).join('')}</div><small class="muted">${L('اخترتها من المتأخر، وذي الأولوية العالية، وورد الحفظ، والتحديات القريبة من نهايتها.', 'Picked from overdue and high-priority tasks, your memorisation portion and challenges near the end.')}</small></div>` : ''}
+  ${rest.length ? `<details class="fall"><summary>${L(`كل ما عليك اليوم (${rest.length})`, `Everything due today (${rest.length})`)} ${ic('chevron-down', 'sm')}</summary>${grp('t', L('المهام', 'Tasks'))}${grp('h', L('العادات', 'Habits'))}${grp('p', L('البرامج', 'Plans'))}${grp('c', L('التحديات', 'Challenges'))}</details>` : ''}
+  <label class="field"><span>${opts.length ? L('أو اكتبها بنفسك', 'Or write your own') : L('أولويتي اليوم', 'My priority today')}</span><input type="text" id="f-text" maxlength="120" value="${esc(f && f.text && !f.src && !f.tid ? f.text : '')}" placeholder="${L('مثلاً: إنهاء مراجعة درس القلب', 'e.g. Finish reviewing the cardiology lesson')}"></label>
   <button class="btn" type="submit">${ic('target', 'sm')}${L('ثبّت الأولوية', 'Set my focus')}</button>${f ? `<button type="button" class="btn line" data-act="focusclear">${L('إزالة الأولوية', 'Clear focus')}</button>` : ''}</form>`;
 }
 const SCREENS = {
@@ -1684,9 +1709,10 @@ document.addEventListener('submit', async e => {
     St.put('tasks', o); inp.value = ''; render(true); $('#tq-text')?.focus();
     toast(L(`أُضيفت: ${name}`, `Added: ${name}`), () => { St.del('tasks', o.id); render(true); });
   } else if (f.id === 'fform') {
-    const tid = document.querySelector('[name=ftask]:checked')?.value || '', text = $('#f-text').value.trim();
-    if (!tid && !text) { $('#f-text').focus(); return; }
-    setPrefs({ focus: text ? { k: H.tk(), text } : { k: H.tk(), tid } }); closeScreen(); render(true);
+    const sel = document.querySelector('[name=fsel]:checked')?.value || '', text = $('#f-text').value.trim();
+    if (!sel && !text) { $('#f-text').focus(); return; }
+    const [src, id, it] = sel.split('|');
+    setPrefs({ focus: text ? { k: H.tk(), text } : { k: H.tk(), src, id, it } }); closeScreen(); render(true);
     toast(L('ثُبّتت أولوية اليوم. خطوة بخطوة!', 'Focus set. One step at a time!') + ' ⭐');
 
   } else if (f.id === 'lqform') {
