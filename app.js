@@ -33,7 +33,7 @@ const chals = () => Object.values(S.challenges).map(H.normChal);
 const entries = () => Object.values(S.journal).filter(e => e && e.date).sort((a, b) => b.date.localeCompare(a.date));
 const getH = id => S.habits[id] && H.normHabit(S.habits[id]);
 const getC = id => S.challenges[id] && H.normChal(S.challenges[id]);
-const isEmpty = () => !Object.keys(S.habits).length && !Object.keys(S.challenges).length && !Object.keys(S.journal).length && !Object.keys(S.tasks || {}).length && !Object.keys(S.links || {}).length && !Object.keys(S.programs || {}).length;
+const isEmpty = () => !Object.keys(S.habits).length && !Object.keys(S.challenges).length && !Object.keys(S.journal).length && !Object.keys(S.tasks || {}).length && !Object.keys(S.links || {}).length && !Object.keys(S.programs || {}).length && !Object.keys(S.notes || {}).length;
 const moodOf = v => I.MOODS.find(m => m.v === +v);
 const T = HBT;
 const tasks = () => Object.values(S.tasks || {}).map(T.norm);
@@ -142,7 +142,7 @@ function vToday() {
    <div class="brandrow">${art('logo', 'blogo')}<div class="bname"><b class="brand">HabitBloom</b><span dir="ltr">Small steps. Big changes. ${emo('✨')}</span></div>
     <div class="acts"><button class="ibtn" data-act="bell" aria-label="${L('التذكيرات', 'Reminders')}">${ic('bell')}${due.length ? '<i class="dot-n"></i>' : ''}</button><button class="ibtn" data-go="settings" aria-label="${L('الإعدادات', 'Settings')}">${ic('settings')}</button></div></div>
    <div class="greet"><div><h1>${greet()}${pr.name ? L('، ', ', ') + '<bdi>' + esc(pr.name) + '</bdi>' : ''}${L('!', '!')} ${emo('💕')}</h1><p>${esc(I.full(t))}</p>
-    <a class="libchip" href="#library">${ic('headphones', 'sm')}<span>${L('مكتبتي', 'My library')}</span>${waiting ? `<em>${L(`${waiting} تنتظرك`, `${waiting} waiting`)}</em>` : `<em>${L('بودكاست وفيديوهات', 'podcasts & videos')}</em>`}</a></div>${art('vase', 'art vase')}</div></section>`;
+    <a class="libchip" href="#library">${ic('headphones', 'sm')}<span>${L('مكتبتي', 'My library')}</span>${waiting ? `<em>${L(`${waiting} تنتظرك`, `${waiting} waiting`)}</em>` : `<em>${L('بودكاست وفيديوهات', 'podcasts & videos')}</em>`}</a><button class="libchip notechip" data-act="nadd">${ic('sticky-note', 'sm')}<span>${L('ملاحظة سريعة', 'Quick note')}</span></button></div>${art('vase', 'art vase')}</div></section>`;
   const remind = due.length ? `<div class="remind">${emo('🔔')}<span>${L('حان وقت:', 'Time for:')} <b>${due.map(x => esc(x.name)).join(L('، ', ', '))}</b></span></div>` : '';
   /* everything due today */
   const pitems = todayProgItems(), pd = pitems.filter(x => x.done).length;
@@ -178,7 +178,9 @@ function vToday() {
   }
   const je = S.journal[k], jdone = je && !je.draft;
   const jline = hid.has('journal') ? '' : `<a class="card jline ${jdone ? 'done' : ''}" href="#journal">${emo(jdone ? '📔' : '✍️')}<span><b>${jdone ? L('كتبت يومياتك اليوم', 'You wrote today’s entry') : L('كيف كان يومك؟', 'How was your day?')}</b><small>${jdone ? L('افتحها لتضيف أو تعدّل', 'Open it to add or edit') : L('اكتب سطراً أو سجّل بصوتك', 'Write a line or record your voice')}</small></span>${arrow()}</a>`;
-  return head + remind + prog + (hid.has('focus') || nothing ? '' : focus) + body + jline + `<button class="linkb homecust" data-go="settings">${ic('settings', 'sm')}${L('خصّص الصفحة الرئيسية', 'Customize Home')}</button>` + localNote();
+  const nd = hid.has('note') ? null : noteOfDay(k);
+  const ncard = nd ? `<div class="card nday"><div class="spread"><h3>${ic('sticky-note', 'sm')} ${L('ملاحظة لك', 'A note for you')}</h3>${notes().length > 1 ? `<button class="ibtn" data-act="nshuffle" aria-label="${L('ملاحظة أخرى', 'Another note')}">${ic('shuffle', 'sm')}</button>` : ''}</div>${noteCard(nd)}<a class="more" href="#library" data-act="lsec" data-v="notes">${L('كل ملاحظاتي', 'All my notes')} ${arrow()}</a></div>` : '';
+  return head + remind + prog + (hid.has('focus') || nothing ? '' : focus) + body + jline + ncard + `<button class="linkb homecust" data-go="settings">${ic('settings', 'sm')}${L('خصّص الصفحة الرئيسية', 'Customize Home')}</button>` + localNote();
 }
 function hRow(h, t, k, hd) {
   const v = H.val(h, k), tg = H.target(h), done = H.isDone(h, k);
@@ -394,15 +396,17 @@ function vLibrary() {
      <div class="fbig"><span class="fic">${f ? fIc(f.icon) : ic('folder')}</span><span>${L(`${mine.filter(x => x.status !== 'done').length} تنتظرك · ${mine.filter(x => x.status === 'done').length} أنهيتها`, `${mine.filter(x => x.status !== 'done').length} waiting · ${mine.filter(x => x.status === 'done').length} finished`)}</span></div></section>
      ${lqForm()}${libList(mine, false)}${localNote()}`;
   }
-  const later = ls.filter(x => x.status !== 'done');
+  const later = ls.filter(x => x.status !== 'done'), nN = notes().length;
+  const seg = `<nav class="pseg lseg" aria-label="${L('مكتبتي', 'My library')}">${[['links', 'library', L('روابط وكتب', 'Links & books'), ls.length], ['notes', 'sticky-note', L('ملاحظاتي', 'My notes'), nN]].map(([v, i, t, n]) => `<a href="#library" data-act="lsec" data-v="${v}" ${(ui.lsec || 'links') === v ? 'aria-current="page"' : ''}>${ic(i, 'sm')}<span>${t}</span>${n ? `<em>${n}</em>` : ''}</a>`).join('')}</nav>`;
   const head = `<section class="lhead"><div class="lh1"><a class="ibtn flip" href="#today" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</a><div><h1>${L('مكتبتي', 'My library')}</h1><p>${L('فيديوهات وبودكاست وكتب تنتظرك', 'Videos, podcasts and books saved for later')}</p></div>${art('openbook', 'art lart')}</div>
    <div class="lstat"><span>${ic('video', 'sm')}<b>${later.filter(x => x.type === 'video').length}</b>${L('للمشاهدة', 'to watch')}</span><span>${ic('headphones', 'sm')}<b>${later.filter(x => x.type === 'podcast').length}</b>${L('للاستماع', 'to listen')}</span><span>${ic('book-open', 'sm')}<b>${later.filter(x => x.type === 'book').length}</b>${L('للقراءة', 'to read')}</span><span>${ic('check', 'sm')}<b>${ls.length - later.length}</b>${L('أنهيتها', 'finished')}</span></div></section>`;
+  if (ui.lsec === 'notes') return head + seg + notesWall() + localNote();
   const unf = ls.filter(x => !getF(x.folder)).length;
   const tiles = fs.map(x => { const n = ls.filter(l => l.folder === x.id), w = n.filter(l => l.status !== 'done').length; return `<button class="ftile" data-act="lf" data-v="${esc(x.id)}" style="--fc:${esc(x.color || FCOLS[0])}"><span class="fic">${fIc(x.icon)}</span><b>${esc(x.name)}</b><span>${w ? L(`${w} تنتظرك`, `${w} waiting`) : n.length ? L('أنهيت كل شيء', 'All finished') : L('فارغ', 'Empty')}</span></button>`; }).join('')
     + (unf ? `<button class="ftile none" data-act="lf" data-v="_none"><span class="fic">${ic('folder')}</span><b>${L('بدون ملف', 'Unfiled')}</b><span>${unf}</span></button>` : '')
     + `<button class="ftile add" data-act="fadd"><span class="fic">${ic('folder-plus')}</span><b>${L('ملف جديد', 'New folder')}</b></button>`;
   const starter = !fs.length && !ls.length ? `<div class="card lempty">${art('mug', 'art')}<div><h2>${L('مكان واحد لما تريد مشاهدته وسماعه', 'One place for what you want to watch and hear')}</h2><p class="small muted">${L('رتّب روابط يوتيوب والبودكاست وكتب PDF في ملفات: دينية، تطوير الذات، تعلّم… ثم افتحها متى وجدت وقتاً.', 'Sort YouTube and podcast links into folders: faith, self-growth, learning… then open them when you have time.')}</p></div><button class="btn" data-act="fstarter">${ic('folder-plus', 'sm')}${L('أنشئ الملفات المقترحة', 'Create suggested folders')}</button></div>` : '';
-  return head + lqForm() + starter + `<div class="sect lsect"><h2>${ic('folder')}${L('ملفاتي', 'My folders')}</h2></div><div class="fgrid">${tiles}</div>`
+  return head + seg + lqForm() + starter + `<div class="sect lsect"><h2>${ic('folder')}${L('ملفاتي', 'My folders')}</h2></div><div class="fgrid">${tiles}</div>`
     + (ls.length ? `<div class="sect lsect"><h2>${ic('bookmark')}${L('كل الروابط', 'All links')}</h2></div>` + libList(ls, true) : '') + localNote();
 }
 function libCard() {
@@ -444,6 +448,8 @@ function sLDetail(id) {
   <a class="btn block" ${lHref(l)}>${ic(fl ? 'book-open' : 'external-link', 'sm')}${esc(ty.go)} ${l.yt ? L('على يوتيوب', 'on YouTube') : ''}</a>
   <div class="two"><button class="btn ${done ? 'line' : 'soft'}" data-act="ldone" data-id="${esc(l.id)}" aria-pressed="${done}">${ic(done ? 'undo2' : 'check', 'sm')}${done ? L('أعدها لقائمتي', 'Back to my list') : L('أنهيتها', 'Finished')}</button>
    <button class="btn soft" data-act="lfav" data-id="${esc(l.id)}" aria-pressed="${l.fav}">${ic('star', 'sm')}${l.fav ? L('في المفضلة', 'Favourite') : L('أضف للمفضلة', 'Favourite it')}</button></div>
+  <div class="card lnotes"><div class="spread"><h3>${ic('sticky-note', 'sm')} ${L('ملاحظاتي منه', 'My notes from it')}</h3><button class="btn soft sm" data-act="nadd" data-src="${esc(l.id)}">${ic('plus', 'sm')}${L('ملاحظة', 'Note')}</button></div>
+   ${notes().filter(n => n.src === l.id).length ? `<div class="nwall sm">${notes().filter(n => n.src === l.id).map(n => noteCard(n)).join('')}</div>` : `<p class="small muted">${L('دوّن ما استفدته منه لتعود إليه لاحقاً.', 'Jot down what you took from it to come back to later.')}</p>`}</div>
   <div class="card" style="display:grid;gap:10px"><h3>${ic('folder-input', 'sm')} ${L('انقل إلى ملف', 'Move to folder')}</h3>
    <div class="pills wrap">${[{ id: '', name: L('بدون ملف', 'Unfiled') }, ...folders()].map(x => `<button data-act="lmove" data-id="${esc(l.id)}" data-f="${esc(x.id)}" aria-pressed="${(f?.id || '') === x.id}">${x.icon ? fIc(x.icon) : ''}${esc(x.name)}</button>`).join('')}</div></div>
   ${fl ? `<button class="btn danger" data-act="ldel" data-id="${esc(l.id)}">${ic('trash2', 'sm')}${L('حذف الكتاب', 'Delete book')}</button>${l.file.src === 'local' ? `<p class="small muted" style="text-align:center">${L('هذا الملف محفوظ على هذا الجهاز فقط، ولا تشمله النسخة الاحتياطية.', 'This file is kept on this device only and is not part of backups.')}</p>` : ''}`
@@ -489,6 +495,61 @@ function openLinkForm(raw, title) {
   openScreen('lform', null, { ...p, title: (title || '').replace(/^Watch\s+"?|"?\s+on YouTube\s*$/gi, '').trim().slice(0, 200), folder: ui.route === 'library' && ui.lf && ui.lf !== '_none' ? ui.lf : '' });
   lUrlInput(true);
   return true;
+}
+
+/* ================= NOTES (sticky notes wall inside the library) ================= */
+const NCOLS = ['#FFF0A6', '#FFD9E2', '#D6F1D4', '#D5E9FF', '#FFE1C4', '#E7DCFA'];
+const notes = () => Object.values(S.notes || {}).filter(n => n && n.text).sort((a, b) => (!!b.pin - !!a.pin) || (b.created || 0) - (a.created || 0));
+const getN = id => S.notes?.[id] || null;
+const nSrc = n => { const l = n.src ? getL(n.src) : null; return l ? { l, t: lTitle(l), ty: LTYPES()[l.type] || LTYPES().other } : n.srcText ? { t: n.srcText } : null; };
+const nTilt = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((Math.abs(h) % 7) - 3) * .5; };
+function noteCard(n, big) {
+  const s = nSrc(n), d = new Date(n.created || Date.now());
+  return `<${big ? 'div' : 'button'} class="note ${big ? 'big' : ''}" ${big ? '' : `data-act="ndetail" data-id="${esc(n.id)}"`} style="--nc:${esc(n.color || NCOLS[0])};--tilt:${big ? 0 : nTilt(n.id)}deg">
+   ${n.pin ? `<i class="npin">${ic('pin', 'sm')}</i>` : '<i class="ntape"></i>'}
+   ${n.title ? `<b class="nti">${esc(n.title)}</b>` : ''}<span class="nt" dir="auto">${esc(n.text)}</span>
+   <span class="nfoot">${s ? `<span class="nsrc">${ic(s.ty ? s.ty.ic : 'feather', 'sm')}<span>${esc(s.t)}</span></span>` : ''}<span class="ndate">${esc(I.short(d))}${d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}</span></span></${big ? 'div' : 'button'}>`;
+}
+function notesWall() {
+  const all = notes(), q = (ui.nq || '').trim().toLowerCase(), nf = ui.nf || 'all';
+  let l = all.filter(n => nf === 'pin' ? n.pin : nf === 'src' ? !!nSrc(n) : nf === 'me' ? !nSrc(n) : true);
+  if (q) l = l.filter(n => (n.text + ' ' + (n.title || '') + ' ' + (nSrc(n)?.t || '')).toLowerCase().includes(q));
+  const tools = all.length ? `<div class="ltools nt-tools"><label class="lsearch">${ic('search', 'sm')}<input type="search" id="nq" value="${esc(ui.nq || '')}" placeholder="${L('ابحث في ملاحظاتك…', 'Search your notes…')}" aria-label="${L('بحث', 'Search')}"></label></div>
+   <div class="pills wrap nfil">${[['all', L('الكل', 'All')], ['pin', L('المثبّتة', 'Pinned')], ['src', L('من مصادر', 'With a source')], ['me', L('لنفسي', 'To myself')]].map(([v, t]) => `<button data-act="nf" data-v="${v}" aria-pressed="${nf === v}">${t}</button>`).join('')}</div>` : '';
+  const body = l.length ? `<div class="nwall">${l.map(n => noteCard(n)).join('')}</div>`
+    : all.length ? `<div class="card empty slim"><p>${L('لا ملاحظة تطابق بحثك.', 'No note matches.')}</p></div>`
+    : `<div class="nempty">${noteCard({ id: 'x', text: L('اكتب هنا فكرة أعجبتك من كتاب أو حلقة، أو كلمة تريد أن تتذكّرها…', 'Write an idea you liked from a book or an episode, or words you want to remember…'), title: L('ملاحظتك الأولى', 'Your first note'), created: Date.now(), color: NCOLS[0] }, true)}</div>`;
+  return `<button class="btn block nadd" data-act="nadd">${ic('sticky-note', 'sm')}${L('ملاحظة جديدة', 'New note')}</button>` + tools + body;
+}
+function sNForm(id, extra) {
+  const n = id ? getN(id) : null, v = n || { text: '', title: '', src: '', srcText: '', color: NCOLS[notes().length % NCOLS.length], pin: false, ...(extra || {}) };
+  const ls = links().sort((a, b) => b.added - a.added);
+  return sbar(n ? L('تعديل الملاحظة', 'Edit note') : L('ملاحظة جديدة', 'New note')) + `<form class="form" id="nform" data-id="${n ? esc(n.id) : ''}" novalidate>
+  <div class="nedit" style="--nc:${esc(v.color)}"><i class="ntape"></i><textarea id="n-text" class="hand" maxlength="2000" required placeholder="${L('اكتب ملاحظتك…', 'Write your note…')}" aria-label="${L('الملاحظة', 'Note')}">${esc(v.text)}</textarea></div>
+  <div class="field"><span>${L('لون الورقة', 'Paper colour')}</span><div class="opts colopt">${NCOLS.map((c, i) => `<label><input type="radio" name="ncol" value="${c}" ${v.color === c ? 'checked' : ''} aria-label="${L('لون', 'Colour')} ${i + 1}"><span style="--c:${c}"></span></label>`).join('')}</div></div>
+  <label class="field"><span>${L('العنوان', 'Title')} <small class="muted">${L('(اختياري)', '(optional)')}</small></span><input type="text" id="n-title" maxlength="100" value="${esc(v.title || '')}" placeholder="${L('مثلاً: عن الصبر', 'e.g. On patience')}"></label>
+  <div class="field"><span>${L('المصدر', 'Source')} <small class="muted">${L('(اختياري)', '(optional)')}</small></span>
+   ${ls.length ? `<select id="n-src"><option value="">${L('— ليست من مكتبتي —', '— Not from my library —')}</option>${ls.map(l => `<option value="${esc(l.id)}" ${v.src === l.id ? 'selected' : ''}>${esc((LTYPES()[l.type] || LTYPES().other).n + ' · ' + lTitle(l))}</option>`).join('')}</select>` : ''}
+   <input type="text" id="n-srct" maxlength="120" value="${esc(v.srcText || '')}" placeholder="${L('أو اكتب المصدر: كتاب، محاضرة، شخص…', 'Or type the source: a book, a talk, a person…')}"></div>
+  <label class="optrow swl"><span>${ic('pin')}</span><span><b>${L('ثبّتها في الأعلى', 'Pin to the top')}</b><small>${L('وتظهر لك أكثر في «ملاحظة لك» في الصفحة الرئيسية', 'and see it more often on Home')}</small></span><input type="checkbox" id="n-pin" ${v.pin ? 'checked' : ''}><span class="switch"></span></label>
+  <button class="btn" type="submit">${ic('check', 'sm')}${n ? L('حفظ التغييرات', 'Save changes') : L('احفظ في ملاحظاتي', 'Save to my notes')}</button>
+  ${n ? `<button type="button" class="btn danger" data-act="ndel" data-id="${esc(n.id)}">${ic('trash2', 'sm')}${L('حذف الملاحظة', 'Delete note')}</button>` : ''}</form>`;
+}
+function sNDetail(id) {
+  const n = getN(id); if (!n) return null;
+  const s = nSrc(n);
+  return sbar(L('ملاحظة', 'Note'), `<button class="ibtn" data-act="nedit" data-id="${esc(n.id)}" aria-label="${L('تعديل', 'Edit')}">${ic('pencil')}</button>`) + `<div class="nbigwrap">${noteCard(n, 1)}</div>
+  ${s?.l ? `<button class="btn soft block" data-act="ldetail" data-id="${esc(s.l.id)}">${ic(s.ty.ic, 'sm')}${L('افتح المصدر', 'Open the source')}: ${esc(s.t)}</button>` : ''}
+  <div class="two"><button class="btn soft" data-act="npin" data-id="${esc(n.id)}" aria-pressed="${!!n.pin}">${ic('pin', 'sm')}${n.pin ? L('ألغِ التثبيت', 'Unpin') : L('ثبّتها', 'Pin it')}</button>
+   <button class="btn soft" data-act="lcopyn" data-id="${esc(n.id)}">${ic('copy', 'sm')}${L('انسخ النص', 'Copy text')}</button></div>
+  <button class="btn danger" data-act="ndel" data-id="${esc(n.id)}">${ic('trash2', 'sm')}${L('حذف الملاحظة', 'Delete note')}</button>`;
+}
+/* one note a day on Home, pinned notes count three times */
+function noteOfDay(k) {
+  const all = notes(); if (!all.length) return null;
+  const pool = all.flatMap(n => n.pin ? [n, n, n] : [n]);
+  let h = 0; for (const ch of k) h = (h * 33 + ch.charCodeAt(0)) | 0;
+  return pool[(Math.abs(h) + (ui.nshift || 0)) % pool.length];
 }
 
 /* ================= PROGRAMS (weekly plans: sport, cooking, study…) ================= */
@@ -1042,7 +1103,7 @@ function vSettings() {
    <div class="field"><span>${L('خط اليوميات', 'Journal font')}</span><div class="pills hands">${[['ruqaa', 'خط الرقعة', 'Ruqaa'], ['marhey', 'خط عفوي', 'Casual'], ['none', 'خط عادي', 'Plain']].map(([v, ar, en]) => `<button data-act="hand" data-v="${v}" data-hand-demo="${v}" aria-pressed="${(p.hand || 'marhey') === v}">${L(ar, en)}</button>`).join('')}</div></div>
    <label class="field"><span>${L('لهجة التسجيل الصوتي', 'Voice journal dialect')}</span><select id="p-dialect">${Voice.DIALECTS.map(o => `<option value="${o.v}" ${(p.dialect || 'ma') === o.v ? 'selected' : ''}>${esc(L(o.ar, o.en))}</option>`).join('')}</select></label></div>
   <div class="card" style="display:grid;gap:10px"><h2>${emo('🏡')} ${L('الصفحة الرئيسية', 'Home screen')}</h2><p class="small muted">${L('اختر البطاقات التي تظهر في الرئيسية.', 'Choose which cards appear on Home.')}</p>
-   ${[['focus', L('أولوية اليوم', "Today's priority")], ['habits', L('العادات', 'Habits')], ['plan', L('البرامج', 'Plans')], ['chal', L('التحديات', 'Challenges')], ['tasks', L('المهام', 'Tasks')], ['journal', L('سطر اليوميات', 'Journal line')]].map(([v, l]) => { const on = !(p.hideHome || []).includes(v); return `<div class="toggle"><b>${l}</b><button class="switch" role="switch" aria-checked="${on}" data-act="hometog" data-v="${v}" aria-label="${esc(l)}"></button></div>`; }).join('')}</div>
+   ${[['focus', L('أولوية اليوم', "Today's priority")], ['habits', L('العادات', 'Habits')], ['plan', L('البرامج', 'Plans')], ['chal', L('التحديات', 'Challenges')], ['tasks', L('المهام', 'Tasks')], ['journal', L('سطر اليوميات', 'Journal line')], ['note', L('ملاحظة لك', 'A note for you')]].map(([v, l]) => { const on = !(p.hideHome || []).includes(v); return `<div class="toggle"><b>${l}</b><button class="switch" role="switch" aria-checked="${on}" data-act="hometog" data-v="${v}" aria-label="${esc(l)}"></button></div>`; }).join('')}</div>
   <div class="card" style="display:grid;gap:12px"><h2>${emo('🔒')} ${L('الخصوصية', 'Privacy')}</h2>
    <div class="toggle"><div><b>${L('قفل اليوميات برمز سرّي', 'Lock journal with a PIN')}</b><p class="small muted">${L('يُطلب عند فتح اليوميات. هو قفل للشاشة وليس تشفيراً.', 'Asked when you open the journal. A screen lock, not encryption.')}</p></div><button class="switch" role="switch" aria-checked="${!!p.pinHash}" data-act="${p.pinHash ? 'pinremove' : 'pinset'}" aria-label="PIN"></button></div>
    ${p.pinHash ? `<button class="btn soft sm" data-act="pinset">${L('تغيير الرمز', 'Change PIN')}</button>` : ''}
@@ -1299,6 +1360,7 @@ const SCREENS = {
   cform: { draw: sCForm, after: updEnd }, cdetail: { live: 1, draw: sCDetail }, cdone: { draw: sCDone },
   jwrite: { draw: sJWrite, after: () => jCount('jw') }, edetail: { live: 1, draw: sEDetail }, pin: { draw: sPin }, imp: { draw: sImport },
   tform: { draw: sTForm }, tdetail: { live: 1, draw: sTDetail }, focus: { draw: sFocus },
+  nform: { draw: sNForm }, ndetail: { live: 1, draw: sNDetail },
   lform: { draw: sLForm }, ldetail: { live: 1, draw: sLDetail }, fdform: { draw: sFForm },
   pform: { draw: sPForm, after: () => qCalc() }, pitem: { draw: sPItem }, pshop: { live: 1, draw: sPShop }, pcopy: { draw: sPCopy }, pset: { live: 1, draw: sPSet }, pwin: { draw: sPWin }
 };
@@ -1555,6 +1617,15 @@ const ACT = {
   ldel: async d => { const l = getL(d.id); if (!l) return; if (await ask({ title: L(`حذف «${lTitle(l)}»؟`, `Delete "${lTitle(l)}"?`), ok: L('حذف', 'Delete'), danger: 1 })) {
     if (ui.screen) closeScreen(); remove('links', d.id, isFile(l) ? L('حُذف الكتاب', 'Book deleted') : L('حُذف الرابط', 'Link deleted'));
     if (isFile(l)) setTimeout(() => { if (!S.links?.[l.id]) dropFile(l); }, 9000); } },
+  lsec: d => { ui.lsec = d.v; ui.lf = ''; if (location.hash !== '#library') location.hash = 'library'; else render(); window.scrollTo(0, 0); },
+  nadd: d => openScreen('nform', null, d.src ? { src: d.src } : null),
+  nedit: d => openScreen('nform', d.id),
+  ndetail: d => openScreen('ndetail', d.id),
+  nf: d => { ui.nf = d.v; render(true); },
+  nshuffle: () => { ui.nshift = (ui.nshift || 0) + 1; render(true); },
+  npin: d => { const n = getN(d.id); if (!n) return; St.put('notes', { ...n, pin: !n.pin }); render(true); drawScreen(false); toast(n.pin ? L('أُلغي التثبيت', 'Unpinned') : L('ثُبّتت في الأعلى', 'Pinned to the top') + ' 📌'); },
+  lcopyn: d => { const n = getN(d.id); if (n) copyText((n.title ? n.title + '\n' : '') + n.text + (nSrc(n) ? '\n— ' + nSrc(n).t : ''), L('نُسخ النص', 'Text copied')); },
+  ndel: async d => { const n = getN(d.id); if (!n) return; if (await ask({ title: L('حذف هذه الملاحظة؟', 'Delete this note?'), ok: L('حذف', 'Delete'), danger: 1 })) { if (ui.screen) closeScreen(); remove('notes', d.id, L('حُذفت الملاحظة', 'Note deleted')); } },
   lfopen: async d => {
     const l = getL(d.id); if (!l) return;
     const w = window.open('', '_blank');
@@ -1756,6 +1827,17 @@ document.addEventListener('submit', async e => {
   } else if (f.id === 'lqform') {
     const inp = $('#lq-url'); if (!inp.value.trim()) { inp.focus(); return; }
     if (openLinkForm(inp.value)) inp.value = '';
+  } else if (f.id === 'nform') {
+    const text = $('#n-text').value.trim(); if (!text) { toast(L('اكتب الملاحظة أولاً', 'Write the note first')); $('#n-text').focus(); return; }
+    const old = f.dataset.id ? getN(f.dataset.id) : null;
+    const o = { ...(old || { id: uid(), created: Date.now() }), text, title: $('#n-title').value.trim(), src: $('#n-src')?.value || '', srcText: $('#n-srct').value.trim(),
+      color: document.querySelector('[name=ncol]:checked')?.value || NCOLS[0], pin: $('#n-pin').checked, updated: Date.now() };
+    if (o.src && !getL(o.src)) o.src = '';
+    St.put('notes', o);
+    const back = ui.screen?.extra?.src;
+    if (old) openScreen('ndetail', o.id); else if (back && getL(back)) openScreen('ldetail', back); else closeScreen();
+    render(true);
+    toast(old ? L('حُفظت التغييرات', 'Changes saved') : L('حُفظت في مكتبتي › ملاحظاتي', 'Saved to My library › My notes') + ' 📝');
   } else if (f.id === 'lform' && f.dataset.file) {
     const old = f.dataset.id ? getL(f.dataset.id) : null;
     let folder = document.querySelector('[name=lfold]:checked')?.value || '';
@@ -1835,7 +1917,7 @@ document.addEventListener('submit', async e => {
   } else if (f.id === 'impform') {
     let data; try { data = JSON.parse($('#imp-text').value); } catch (err) { toast(L('المحتوى ليس نسخة صالحة', 'That is not a valid backup')); return; }
     let n = 0;
-    for (const c of ['habits', 'challenges', 'journal', 'tasks', 'links', 'folders', 'programs']) for (const o of Array.isArray(data[c]) ? data[c] : []) if (o && typeof o === 'object' && typeof o.id === 'string') { St.put(c, o); n++; }
+    for (const c of ['habits', 'challenges', 'journal', 'tasks', 'links', 'folders', 'programs', 'notes']) for (const o of Array.isArray(data[c]) ? data[c] : []) if (o && typeof o === 'object' && typeof o.id === 'string') { St.put(c, o); n++; }
     if (data.settings && typeof data.settings === 'object') setPrefs({ name: String(data.settings.name || prefs().name || ''), lang: data.settings.lang === 'en' ? 'en' : prefs().lang || I.lang, hard: data.settings.hard || prefs().hard || {} });
     closeScreen(); render(true); toast(L(`استُورد ${n} عنصراً`, `Imported ${n} items`));
   }
@@ -1852,6 +1934,8 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'jq') { ui.jq = t.value; render(); }
   else if (t.id === 'lq') { ui.lq = t.value; render(true); }
+  else if (t.id === 'nq') { ui.nq = t.value; render(true); }
+  else if (t.name === 'ncol') { const b = t.closest('form')?.querySelector('.nedit'); if (b) b.style.setProperty('--nc', t.value); }
   else if (t.name === 'pkind' && ui.screen?.type === 'pform' && !ui.screen.arg) { const n = $('#pg-name').value; ui.screen.extra = { kind: t.value }; drawScreen(false); $('#pg-name').value = n; }
   else if (t.id === 'l-url') lUrlInput(false);
   else if (t.name === 'ltype') { ui.lTypeTouched = true; lPreview(); }
@@ -1983,7 +2067,7 @@ function loadDemoTasks() {
 
 function backup() {
   const p = { ...prefs() }; delete p.pinHash;
-  return JSON.stringify({ app: 'HabitBloom', version: 3, exported: new Date().toISOString(), habits: Object.values(S.habits), challenges: Object.values(S.challenges), journal: Object.values(S.journal), tasks: Object.values(S.tasks || {}), links: Object.values(S.links || {}), folders: Object.values(S.folders || {}), programs: Object.values(S.programs || {}), settings: p }, null, 2);
+  return JSON.stringify({ app: 'HabitBloom', version: 3, exported: new Date().toISOString(), habits: Object.values(S.habits), challenges: Object.values(S.challenges), journal: Object.values(S.journal), tasks: Object.values(S.tasks || {}), links: Object.values(S.links || {}), folders: Object.values(S.folders || {}), programs: Object.values(S.programs || {}), notes: Object.values(S.notes || {}), settings: p }, null, 2);
 }
 async function exportData() {
   const data = backup();
