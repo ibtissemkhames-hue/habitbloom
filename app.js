@@ -459,7 +459,8 @@ const PKINDS = () => ({
   sport: { n: L('رياضة', 'Workout'), icon: 'dumbbell', color: '#F5C6A5', item: L('تمرين', 'Exercise'), ph: L('مثلاً: مشي سريع 30 دقيقة', 'e.g. Brisk walk, 30 min') },
   cook: { n: L('طبخ', 'Cooking'), icon: 'apple', color: '#B8D8C5', item: L('طبق', 'Dish'), ph: L('مثلاً: طاجين دجاج بالزيتون', 'e.g. Chicken and olive tagine') },
   study: { n: L('دراسة', 'Study'), icon: 'book', color: '#D9C8EA', item: L('درس', 'Lesson'), ph: L('مثلاً: مراجعة الفصل الثاني', 'e.g. Review chapter two') },
-  other: { n: L('أخرى', 'Other'), icon: 'target', color: '#A9D5D2', item: L('بند', 'Item'), ph: L('ماذا تريد أن تفعل هذا اليوم؟', 'What do you want to do that day?') }
+  quran: { n: L('حفظ القرآن', 'Quran'), icon: 'quran', color: '#A9D5D2', item: '', ph: '' },
+  other: { n: L('أخرى', 'Other'), icon: 'target', color: '#E8C879', item: L('بند', 'Item'), ph: L('ماذا تريد أن تفعل هذا اليوم؟', 'What do you want to do that day?') }
 });
 const MEALS = () => ({ b: L('فطور', 'Breakfast'), l: L('غداء', 'Lunch'), d: L('عشاء', 'Dinner'), s: L('وجبة خفيفة', 'Snack') });
 const pIc = n => `<img class="ici" src="img/ic/${HICON[n] ? HICON[n] : PICONS.includes(n) ? n : 'target'}.webp" alt="">`;
@@ -480,15 +481,16 @@ function weekProg(p, off = 0) {
 }
 function todayProgItems() {
   const t = H.today(), k = H.tk(), out = [];
-  progs().filter(p => p.active).forEach(p => itemsOn(p, t.getDay()).slice().sort((a, b) => mealOrder(a) - mealOrder(b) || (a.time || '').localeCompare(b.time || '')).forEach(it => out.push({ p, it, k, done: !!p.done[k]?.[it.id] })));
+  progs().filter(p => p.active).forEach(p => p.kind === 'quran' ? qItems(p, k).forEach(it => out.push({ p, it: { ...it, time: p.q?.time || '' }, k, done: !!p.done[k]?.[it.id] })) : itemsOn(p, t.getDay()).slice().sort((a, b) => mealOrder(a) - mealOrder(b) || (a.time || '').localeCompare(b.time || '')).forEach(it => out.push({ p, it, k, done: !!p.done[k]?.[it.id] })));
   return out;
 }
-const PART = { hero: 'p/hero', new: 'p/new', shop: 'p/shop', plan: 'p/plan', cal: 'p/calendar', sport: 'p/sport', cook: 'p/cook', study: 'p/study', other: 'p/other' };
+const PART = { hero: 'p/hero', new: 'p/new', shop: 'p/shop', plan: 'p/plan', cal: 'p/calendar', sport: 'p/sport', cook: 'p/cook', study: 'p/study', other: 'p/other', quran: 'ic/quran' };
 const pArt = (k, cls = '') => `<img class="part ${cls}" src="img/${PART[k] || PART.other}.webp" alt="">`;
 const PQUOTE = () => ({
   sport: L('أنت أقرب لنسخة أكثر صحة ونشاطاً', 'You are closer to a healthier, more active you'),
   cook: L('طبخ بيتي هادئ، صحة وبركة', 'Calm home cooking, health and blessing'),
   study: L('كل صفحة تقرّبك من هدفك', 'Every page brings you closer to your goal'),
+  quran: L('خيركم من تعلّم القرآن وعلّمه', 'The best of you learn the Quran and teach it'),
   other: L('خطوة صغيرة كل يوم تصنع الفرق', 'A small step each day makes the difference')
 });
 const ITEM_RULES = [[/حبل|نط|rope|skipping/, 'rope'], [/مشي|ركض|جري|walk|run|jog/, 'shoe'], [/يوغا|تمدد|بلانك|بطن|yoga|stretch|pilates|plank|core/, 'mat'], [/تأمل|استرخاء|relax|meditat/, 'lotus'], [/سلطة|salad/, 'salad'], [/شوربة|حريرة|حساء|soup|harira/, 'soup'], [/طاجين|كسكس|طبخ|مرق|tagine|couscous|stew|cook/, 'pot'], [/وصفة|حلوى|حلويات|كعك|recipe|bake|cake/, 'chef'], [/امتحان|تخرج|exam|graduat/, 'cap'], [/حاسوب|كمبيوتر|برمجة|دورة|أونلاين|laptop|computer|coding|course|online/, 'laptop'], [/دراج|bike|cycl/, 'bike'], [/سباح|swim/, 'water'], [/ماء|water|عصير|juice/, 'water'], [/تمرين|تمارين|سكوات|ضغط|بطن|أوزان|رياضة|workout|exercise|squat|push|core|gym|weights/, 'dumbbell'], [/قهوة|شاي|فطور|coffee|tea|breakfast/, 'coffee'], [/قرآن|حفظ سورة|quran/, 'quran'], [/حفظ|memor/, 'brain'], [/كتابة|تلخيص|ملخص|write|summar|notes/, 'pen'], [/درس|مراجعة|قراءة|كتاب|فصل|study|lesson|review|read|book|chapter/, 'book'], [/نوم|sleep/, 'moon']];
@@ -499,7 +501,7 @@ function itemIc(p, it) {
   return p.kind === 'cook' ? (it.slot === 'b' ? 'coffee' : it.slot === 's' ? 'apple' : 'pot') : (PKINDS()[p.kind] || PKINDS().other).icon;
 }
 const partOf = h => { const n = +String(h || '').slice(0, 2); return !String(h || '') ? '' : n < 12 ? L('صباحاً', 'Morning') : n < 17 ? L('بعد الظهر', 'Afternoon') : L('مساءً', 'Evening'); };
-const pDesc = p => p.desc || [...new Set(Object.values(p.days).flat().map(x => x.t))].slice(0, 2).join(' + ') || (PKINDS()[p.kind] || PKINDS().other).n;
+const pDesc = p => p.desc || (p.kind === 'quran' && p.q ? p.q.label : '') || [...new Set(Object.values(p.days).flat().map(x => x.t))].slice(0, 2).join(' + ') || (PKINDS()[p.kind] || PKINDS().other).n;
 const pBadge = p => `<span class="pbadge ${p.active ? '' : 'off'}">${p.active ? L('نشط', 'Active') : L('متوقف', 'Paused')}</span>`;
 function pItemRow(p, it, k, o = {}) {
   const done = !!p.done[k]?.[it.id], fut = k > H.tk(), m = p.kind === 'cook' && it.slot && MEALS()[it.slot];
@@ -511,7 +513,7 @@ function pItemRow(p, it, k, o = {}) {
 function planCard() {
   const ps = progs(), items = todayProgItems(), act = ps.filter(p => p.active);
   if (!ps.length) return `<div class="card plancard"><div class="pch">${pArt('cal', 'pcart')}<div><h2>${L('برنامج اليوم', "Today's plan")} ${emo('✨')}</h2><p class="small">${L('خطّط لأسبوعك: رياضة، طبخ، أو دراسة، وتابع ما أنجزته كل يوم.', 'Plan your week: workouts, cooking or study, and tick what you do each day.')}</p></div></div>
-    <div class="pkinds sm">${['sport', 'cook', 'study'].map(k => `<button data-act="padd" data-kind="${k}" style="--fc:${PKINDS()[k].color}">${pArt(k, 'pk')}<span>${esc(PKINDS()[k].n)}</span></button>`).join('')}</div></div>`;
+    <div class="pkinds sm">${['sport', 'cook', 'study', 'quran'].map(k => `<button data-act="padd" data-kind="${k}" style="--fc:${PKINDS()[k].color}">${pArt(k, 'pk')}<span>${esc(PKINDS()[k].n)}</span></button>`).join('')}</div></div>`;
   const names = [...new Set(items.map(x => x.p.name))];
   const d = items.filter(x => x.done).length, first = items[0]?.p || act[0] || ps[0];
   return `<div class="card plancard"><div class="pch">${pArt('plan', 'pcart')}<div><h2>${ic('calendar-days')} ${L('برنامج اليوم', "Today's plan")} ${emo('✨')}</h2><p class="small">${items.length ? L(`أكمل ما عليك من ${names.join(' و')}`, `Finish what's left in ${names.join(' & ')}`) : L('لا شيء في برامجك اليوم. يوم راحة!', 'Nothing planned today. A rest day!') + ' ' + emo('🌿')}</p></div></div>
@@ -530,7 +532,7 @@ function vPrograms() {
   const cards = ps.map(x => {
     const w = weekProg(x), today = itemsOn(x, H.today().getDay()), td = today.filter(it => x.done[H.tk()]?.[it.id]).length;
     return `<button class="pcard ${x.active ? '' : 'off'}" data-act="pgo" data-id="${esc(x.id)}" style="--fc:${esc(x.color)}"><span class="pcimg">${pArt(x.kind, 'pk')}${pBadge(x)}</span>
-     <span class="pc1"><b>${esc(x.name)}</b><span class="pdesc">${esc(pDesc(x))}</span>${x.kind === 'cook' ? `<span class="ptoday">${today.length ? L('اليوم: ', 'Today: ') + esc(today.slice().sort((a, b) => mealOrder(a) - mealOrder(b)).map(it => it.t).join(L('، ', ', '))) : L('لا أطباق اليوم', 'No dishes today')}</span>` : `<span class="pcl"><span class="prog g"><i style="width:${(w.p || 0) * 100}%"></i></span><em>${w.n ? pct(w.p) : '–'}</em></span>
+     <span class="pc1"><b>${esc(x.name)}</b><span class="pdesc">${esc(pDesc(x))}</span>${x.kind === 'quran' && x.q ? (() => { const st = QP.stats(x.q, H.tk()), n = qItems(x, H.tk()).find(i => i.id === 'n'); return `<span class="pcl"><span class="prog g"><i style="width:${st.done * 100}%"></i></span><em>${pct(st.done)}</em></span><span class="ptoday">${st.finished ? L('اكتمل الحفظ', 'All memorised') : n ? esc(n.t) : L('لا حفظ جديد اليوم', 'No new memorisation today')}</span>`; })() : x.kind === 'cook' ? `<span class="ptoday">${today.length ? L('اليوم: ', 'Today: ') + esc(today.slice().sort((a, b) => mealOrder(a) - mealOrder(b)).map(it => it.t).join(L('، ', ', '))) : L('لا أطباق اليوم', 'No dishes today')}</span>` : `<span class="pcl"><span class="prog g"><i style="width:${(w.p || 0) * 100}%"></i></span><em>${w.n ? pct(w.p) : '–'}</em></span>
      <span class="ptoday">${today.length ? L(`اليوم ${td}/${today.length}`, `Today ${td}/${today.length}`) : L('اليوم راحة', 'Rest today')}</span>`}</span>${chev()}</button>`;
   }).join('');
   const empty = all.length ? (ps.length ? '' : `<div class="card empty slim"><p>${L('لا برامج من هذا النوع بعد.', 'No plans of this kind yet.')}</p></div>`)
@@ -538,6 +540,7 @@ function vPrograms() {
   return head + pills + `<div class="plist2">${cards}</div>` + empty + `<button class="btn peach block" data-act="padd">${ic('plus', 'sm')}${L('إنشاء برنامج جديد', 'Create a new plan')}</button>` + localNote();
 }
 function vProgram(p) {
+  if (p.kind === 'quran') return vQuran(p);
   const kd = PKINDS()[p.kind] || PKINDS().other, wk = weekDates(ui.pweek), tk = H.tk(), ck = p.created ? H.key(new Date(p.created)) : '';
   const sel = wk.find(o => o.wd === ui.pday) || wk.find(o => o.k === tk) || wk[0]; ui.pday = sel.wd;
   const w = weekProg(p, ui.pweek), its = itemsOn(p, sel.wd).slice().sort((a, b) => mealOrder(a) - mealOrder(b) || (a.time || '').localeCompare(b.time || ''));
@@ -557,7 +560,7 @@ function vProgram(p) {
     return bar(esc(p.name), `<button class="ibtn flip" data-act="pback" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</button>`, `<span class="row"><button class="ibtn" data-act="pedit" data-id="${esc(p.id)}" aria-label="${L('تعديل', 'Edit')}">${ic('pencil')}</button><button class="ibtn" data-act="pset" data-id="${esc(p.id)}" aria-label="${L('إعدادات البرنامج', 'Plan settings')}">${ic('settings')}</button></span>`)
     + `<div class="pweek pweekc"><button class="ibtn flip" data-act="pweek" data-d="-1" aria-label="${L('الأسبوع السابق', 'Previous week')}">${ic('chevron-left')}</button><b>${esc(label)}</b><button class="ibtn flip" data-act="pweek" data-d="1" aria-label="${L('الأسبوع التالي', 'Next week')}">${ic('chevron-right')}</button></div>
     ${table}<p class="small muted ptip2">${L('اضغط + في أي خانة لإضافة طبق، واضغط اسم الطبق لتعديله أو نقله أو حذفه.', 'Tap + in any box to add a dish; tap a dish to edit, move or delete it.')}</p>
-    <button class="btn mint block" data-act="pshop" data-id="${esc(p.id)}">${ic('list-checks', 'sm')}${L('قائمة المشتريات', 'Shopping list')}${shopItems(p).length ? ` (${L(`${shopLeft(p)} متبقية`, `${shopLeft(p)} left`)})` : ''}</button>${localNote()}`;
+    <button class="btn mint block" data-act="pshop" data-id="${esc(p.id)}">${ic('list-checks', 'sm')}${L('قائمة المشتريات', 'Shopping list')}${shopItems(p).length ? ` (${L(`${shopLeft(p)} متبقية`, `${shopLeft(p)} left`)})` : ''}</button>${pDelBtn(p)}${localNote()}`;
   }
   let list;
   if (!its.length) list = `<div class="card empty slim">${emo('🌿', 'font-size:30px')}<p>${L('يوم راحة. لا شيء مخطط لهذا اليوم.', 'A rest day. Nothing planned for this day.')}</p></div>`;
@@ -571,20 +574,140 @@ function vProgram(p) {
   <div class="sect lsect" id="pdaylist"><h2>${L('تفاصيل البرنامج', 'Plan details')}</h2><span class="small muted">${esc(I.wd(sel.wd, 'long'))} · ${esc(I.short(sel.d))}</span></div>
   ${list}
   <button class="btn pink block" data-act="piadd" data-id="${esc(p.id)}" data-wd="${sel.wd}">${ic('plus', 'sm')}${L('إضافة بند', 'Add an item')}</button>
-  ${p.kind === 'cook' ? `<button class="btn mint block" data-act="pshop" data-id="${esc(p.id)}">${ic('list-checks', 'sm')}${L('قائمة المشتريات', 'Shopping list')}${shopItems(p).length ? ` (${L(`${shopLeft(p)} متبقية`, `${shopLeft(p)} left`)})` : ''}</button>` : ''}${localNote()}`;
+  ${p.kind === 'cook' ? `<button class="btn mint block" data-act="pshop" data-id="${esc(p.id)}">${ic('list-checks', 'sm')}${L('قائمة المشتريات', 'Shopping list')}${shopItems(p).length ? ` (${L(`${shopLeft(p)} متبقية`, `${shopLeft(p)} left`)})` : ''}</button>` : ''}${pDelBtn(p)}${localNote()}`;
 }
+const pDelBtn = p => `<button class="btn danger block pdelb" data-act="pdel" data-id="${esc(p.id)}">${ic('trash2', 'sm')}${L('حذف هذا البرنامج', 'Delete this plan')}</button>`;
 /* screens */
+/* ================= QURAN MEMORISATION PLAN ================= */
+const qDate = k => H.parse(k).toLocaleDateString(I.loc(), { day: 'numeric', month: 'long', year: 'numeric' });
+function qItems(p, k) {
+  const q = p.q; if (!q?.seg) return [];
+  const dy = QP.day(q, k); if (dy.rest) return [];
+  const ar = I.lang === 'ar', f = r => QP.fmt(q, r.a, r.b, ar), out = [];
+  if (dy.neu) out.push({ id: 'n', t: L('حفظ جديد: ', 'New: ') + f(dy.neu), ic: 'quran' });
+  if (dy.weak.length) out.push({ id: 'w', t: L('تثبيت ما صَعُب: ', 'Firm up: ') + dy.weak.map(f).join(L('، ', ', ')), ic: 'star' });
+  if (dy.near) out.push({ id: 'r', t: L('مراجعة قريبة: ', 'Recent review: ') + f(dy.near), ic: 'brain' });
+  if (dy.far) out.push({ id: 'f', t: L('مراجعة بعيدة: ', 'Older review: ') + f(dy.far), ic: 'book' });
+  return out;
+}
+function qFields(q) {
+  const def = { mode: 's', s1: 2, s2: 2, h1: 1, h2: 2, c: [2, 1, 2, 286], rev: false, start: H.tk(), end: '', days: [6, 0, 1, 2, 3], fix: 4, time: '' };
+  const D = QD, v = q ? { ...def, ...(q.sc || {}), start: q.start, end: q.end, days: q.days || def.days, fix: q.fix ?? -1, time: q.time || '' } : def;
+  const lock = !!(q && q.pos > 0), dis = lock ? 'disabled' : '';
+  const sOpt = sel => D.n.map((n, i) => `<option value="${i + 1}" ${+sel === i + 1 ? 'selected' : ''}>${i + 1}. ${esc(L(n, D.e[i]))}</option>`).join('');
+  const hOpt = sel => [...Array(60)].map((_, i) => `<option value="${i + 1}" ${+sel === i + 1 ? 'selected' : ''}>${L('الحزب', 'Hizb')} ${i + 1}</option>`).join('');
+  const modes = [['s', L('سورة أو سور', 'Surah(s)')], ['h', L('أحزاب', 'Ahzab')], ['all', L('القرآن كاملاً', 'Whole Quran')], ['c', L('مقطع محدد', 'A passage')]];
+  return `<div class="qf" data-qm="${esc(v.mode)}">
+  <div class="field"><span>${L('ماذا تريد أن تحفظ؟', 'What do you want to memorise?')}</span><div class="pills qmodes">${modes.map(([m, l]) => `<label><input type="radio" name="qmode" value="${m}" ${v.mode === m ? 'checked' : ''} ${dis}><span>${l}</span></label>`).join('')}</div></div>
+  <div class="qg m-s two"><label class="field"><span>${L('من سورة', 'From surah')}</span><select id="q-s1" ${dis}>${sOpt(v.s1)}</select></label><label class="field"><span>${L('إلى سورة', 'To surah')}</span><select id="q-s2" ${dis}>${sOpt(v.s2)}</select></label></div>
+  <div class="qg m-h two"><label class="field"><span>${L('من', 'From')}</span><select id="q-h1" ${dis}>${hOpt(v.h1)}</select></label><label class="field"><span>${L('إلى', 'To')}</span><select id="q-h2" ${dis}>${hOpt(v.h2)}</select></label></div>
+  <div class="qg m-c qpass"><label class="field"><span>${L('من سورة', 'From surah')}</span><select id="q-c1" ${dis}>${sOpt(v.c[0])}</select></label><label class="field qa"><span>${L('آية', 'Ayah')}</span><input type="number" id="q-ca1" min="1" value="${v.c[1]}" inputmode="numeric" ${dis}></label>
+   <label class="field"><span>${L('إلى سورة', 'To surah')}</span><select id="q-c2" ${dis}>${sOpt(v.c[2])}</select></label><label class="field qa"><span>${L('آية', 'Ayah')}</span><input type="number" id="q-ca2" min="1" value="${v.c[3]}" inputmode="numeric" ${dis}></label></div>
+  <label class="qg m-s m-h m-all toggle qrev"><span><b>${L('ابدأ من الآخر', 'Start from the end')}</b><small class="muted">${L('مثلاً من سورة الناس أو من الحزب 60 نزولاً', 'e.g. from An-Nas or hizb 60 backwards')}</small></span><input type="checkbox" id="q-rev" ${v.rev ? 'checked' : ''} ${dis}></label>
+  ${lock ? `<p class="small muted">${L('بدأ الحفظ، فلا يمكن تغيير المقدار. يمكنك تغيير المدة والأيام، وسيُعاد توزيع الباقي.', 'Memorisation has started, so the scope is fixed. You can change the dates and days; the rest is redistributed.')}</p>` : ''}
+  <div class="two"><label class="field"><span>${L('تاريخ البدء', 'Start date')}</span><input type="date" id="q-start" value="${esc(v.start)}" ${dis}></label><label class="field"><span>${L('المدة بالأشهر', 'Months')}</span><input type="number" id="q-mon" min="1" max="120" value="${q ? '' : 12}" placeholder="${q ? L('—', '—') : ''}" inputmode="numeric"></label></div>
+  <label class="field"><span>${L('أو تاريخ الختم', 'Or finish date')} <small class="muted">${L('(إن حدّدته يُعتمد بدل المدة)', '(used instead of months when set)')}</small></span><input type="date" id="q-end" value="${esc(v.end)}"></label>
+  <div class="field"><span>${L('أيام الحفظ الجديد', 'Days for new memorisation')}</span><div class="days7">${I.weekOrder().map(i => `<label><span>${esc(I.wd(i))}</span><input type="checkbox" name="qday" value="${i}" ${v.days.includes(i) ? 'checked' : ''}><span class="c">${ic('check')}</span></label>`).join('')}</div></div>
+  <div class="two"><label class="field"><span>${L('يوم التثبيت', 'Consolidation day')}</span><select id="q-fix"><option value="-1">${L('بدون', 'None')}</option>${I.weekOrder().map(i => `<option value="${i}" ${v.fix === i ? 'selected' : ''}>${esc(I.wd(i, 'long'))}</option>`).join('')}</select></label>
+   <label class="field"><span>${L('وقت التذكير', 'Reminder')}</span><input type="time" id="q-time" value="${esc(v.time || '')}"></label></div>
+  <p class="small muted">${L('يوم التثبيت بلا حفظ جديد: مراجعة كل ما حُفظ في الأسبوع. الأيام الأخرى راحة.', 'No new memorisation on the consolidation day: review the whole week. Other days are rest.')}</p>
+  <div class="qcalc" id="q-calc" aria-live="polite"></div></div>`;
+}
+function qRead() {
+  const f = $('.qf'); if (!f) return null;
+  const g = id => $(id)?.value, mode = document.querySelector('[name=qmode]:checked')?.value || 's';
+  const sc = { mode, s1: +g('#q-s1'), s2: +g('#q-s2'), h1: +g('#q-h1'), h2: +g('#q-h2'), c: [+g('#q-c1'), Math.max(1, +g('#q-ca1') || 1), +g('#q-c2'), Math.max(1, +g('#q-ca2') || 1)], rev: !!$('#q-rev')?.checked };
+  sc.c[1] = Math.min(sc.c[1], QD.c[sc.c[0] - 1]); sc.c[3] = Math.min(sc.c[3], QD.c[sc.c[2] - 1]);
+  const start = g('#q-start') || H.tk(), mon = +g('#q-mon');
+  let end = g('#q-end'); if (!end && mon > 0) end = H.key(H.add(H.parse(start), Math.round(mon * 30.44) - 1));
+  const days = [...document.querySelectorAll('[name=qday]:checked')].map(x => +x.value), fix = +g('#q-fix');
+  return { sc, seg: QP.build({ ...sc, s1: sc.c && mode === 'c' ? sc.c[0] : sc.s1, a1: sc.c[1], s2: mode === 'c' ? sc.c[2] : sc.s2, a2: sc.c[3] }), start, end: end || '', days: days.filter(d => d !== fix), fix, time: g('#q-time') || '' };
+}
+function qLabel(sc) {
+  const n = s => L(QD.n[s - 1], QD.e[s - 1]), r = sc.rev ? L(' (من الآخر)', ' (from the end)') : '';
+  if (sc.mode === 'all') return L('القرآن الكريم كاملاً', 'The whole Quran') + r;
+  if (sc.mode === 'h') { const a = Math.min(sc.h1, sc.h2), b = Math.max(sc.h1, sc.h2); return (a === b ? L(`الحزب ${a}`, `Hizb ${a}`) : L(`من الحزب ${a} إلى الحزب ${b}`, `Hizb ${a} to ${b}`)) + r; }
+  if (sc.mode === 'c') return `${n(sc.c[0])} ${sc.c[1]} – ${n(sc.c[2])} ${sc.c[3]}`;
+  const a = Math.min(sc.s1, sc.s2), b = Math.max(sc.s1, sc.s2);
+  return (a === b ? L(`سورة ${n(a)}`, `Surah ${n(a)}`) : L(`من سورة ${n(a)} إلى سورة ${n(b)}`, `Surah ${n(a)} to ${n(b)}`)) + r;
+}
+function qCalc() {
+  const f = $('.qf'), box = $('#q-calc'); if (!f || !box) return;
+  const m = document.querySelector('[name=qmode]:checked')?.value || 's'; f.dataset.qm = m;
+  const r = qRead(), old = ui.screen?.arg ? getP(ui.screen.arg)?.q : null;
+  if (!r.end || r.end < r.start) { box.innerHTML = `<span class="warn">${L('حدّد مدة أو تاريخ ختم بعد تاريخ البدء.', 'Set a duration or a finish date after the start.')}</span>`; return; }
+  if (!r.days.length) { box.innerHTML = `<span class="warn">${L('اختر يوم حفظ واحداً على الأقل.', 'Pick at least one memorisation day.')}</span>`; return; }
+  const q = { ...(old || {}), seg: old?.pos > 0 ? old.seg : r.seg, start: old?.pos > 0 ? old.start : r.start, end: r.end, days: r.days, fix: r.fix, pos: old?.pos || 0, log: old?.log || {} };
+  const { n, W } = QP.seq(q), from = old?.pos > 0 && H.tk() > q.start ? H.tk() : q.start, d = QP.memoDays(q, from, q.end), left = n - q.pos;
+  const per = d ? left / d : 0, wpd = d ? (W - QP.seq(q).cum[q.pos]) / d : 0, num = x => x >= 10 ? Math.round(x) : Math.round(x * 10) / 10;
+  box.innerHTML = `<b>${esc(old?.label || qLabel(r.sc))}</b><span>${L(`${n} آية · ${W} كلمة`, `${n} ayat · ${W} words`)}</span>
+   <span>${emo('📖')} ${L(`≈ ${num(per)} آية يومياً (${Math.round(wpd)} كلمة تقريباً)`, `≈ ${num(per)} ayat a day (about ${Math.round(wpd)} words)`)}</span>
+   <span>${emo('📅')} ${L(`${d} يوم حفظ · الختم ${qDate(q.end)}`, `${d} memorisation days · finish ${qDate(q.end)}`)}</span>
+   <small class="muted">${L('يُقسَّم الحفظ حسب طول الآيات، فيحمل كل يوم مقداراً متقارباً.', 'Portions follow ayah length, so every day carries a similar amount.')}</small>`;
+}
+function vQuran(p) {
+  const q = p.q, k = H.tk(); if (!q?.seg) return bar(esc(p.name)) + pDelBtn(p);
+  const st = QP.stats(q, k), dy = QP.day(q, k), items = qItems(p, k), dn = p.done[k] || {}, ar = I.lang === 'ar';
+  const num = x => x >= 10 ? Math.round(x) : Math.round(x * 10) / 10;
+  const head = bar(esc(p.name), `<button class="ibtn flip" data-act="pback" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</button>`, `<span class="row"><button class="ibtn" data-act="pedit" data-id="${esc(p.id)}" aria-label="${L('تعديل', 'Edit')}">${ic('pencil')}</button><button class="ibtn" data-act="pset" data-id="${esc(p.id)}" aria-label="${L('إعدادات البرنامج', 'Plan settings')}">${ic('settings')}</button></span>`);
+  const hero = `<section class="card qhero" style="--fc:${esc(p.color)}"><div class="qh1">${pIc('quran')}<div><b>${esc(q.label)}</b><span class="small muted">${p.active ? '' : L('متوقف · ', 'Paused · ')}${L(`حُفظت ${st.pos} من ${st.n} آية`, `${st.pos} of ${st.n} ayat memorised`)}</span></div><em>${pct(st.done)}</em></div>
+   <span class="prog g"><i style="width:${st.done * 100}%"></i></span>
+   <div class="qchips">${st.finished ? `<span>${emo('🎉')} ${L('اكتمل الحفظ بحمد الله', 'All memorised, alhamdulillah')}</span>` : `<span>${emo('📅')} ${L('الختم', 'Finish')}: ${esc(qDate(q.end))}</span><span>${emo('📖')} ${L(`≈ ${num(st.perDay)} آية يومياً`, `≈ ${num(st.perDay)} ayat a day`)}</span><span>${L(`${st.daysLeft} يوم حفظ متبقٍّ`, `${st.daysLeft} days left`)}</span>`}</div>
+   <p class="qquote">${esc(PQUOTE().quran)} ${ic('heart', 'sm')}</p></section>`;
+  const tag = k < q.start ? L(`يبدأ ${qDate(q.start)}`, `Starts ${qDate(q.start)}`) : dy.rest ? L('يوم راحة', 'Rest day') : dy.fix ? L('يوم تثبيت', 'Consolidation day') : L('يوم حفظ', 'Memorisation day');
+  const lg = q.log?.[k], grade = lg && dn.n ? `<div class="qgrade"><span class="small">${L('كيف كان حفظك اليوم؟', 'How did it go?')}</span><div class="pills">${[['e', L('متقن', 'Solid')], ['m', L('متوسط', 'Okay')], ['w', L('يحتاج إعادة', 'Needs work')]].map(([g, l]) => `<button data-act="qgrade" data-id="${esc(p.id)}" data-v="${g}" aria-pressed="${lg.g === g}">${l}</button>`).join('')}</div></div>` : '';
+  const rows = items.map(it => `<div class="pit qit ${dn[it.id] ? 'done' : ''}"><span class="pth" style="--fc:${esc(p.color)}">${pIc(it.ic)}</span><span class="pbody"><b>${esc(it.t)}</b></span><button class="tchk ${dn[it.id] ? 'on' : ''}" data-act="pchk" data-id="${esc(p.id)}" data-it="${it.id}" data-k="${k}" aria-pressed="${!!dn[it.id]}" aria-label="${esc(it.t)}">${dn[it.id] ? ic('check') : ''}</button></div>${it.id === 'n' ? grade : ''}`).join('');
+  const today = `<div class="card qtoday"><div class="spread"><h2>${emo('🌙')} ${L('ورد اليوم', "Today's portion")}</h2><span class="pbadge">${esc(tag)}</span></div>
+   ${rows ? `<div class="plist">${rows}</div>` : `<p class="small muted">${k < q.start ? L('سيظهر ورد كل يوم هنا عند بدء البرنامج.', 'Each day’s portion appears here once the plan starts.') : st.finished && !dy.rest ? L('لا حفظ جديد. واصل المراجعة لتثبيت ما حفظت.', 'Nothing new. Keep reviewing to hold on to it.') : L('لا شيء اليوم. استرح، ويمكنك مراجعة ما شئت.', 'Nothing today. Rest, or review whatever you like.')}</p>`}</div>`;
+  const up = st.finished ? [] : QP.upcoming(q, k < q.start ? H.key(H.add(H.parse(q.start), -1)) : k, 7);
+  const upc = up.length ? `<div class="card qlist"><h3>${L('الأيام القادمة', 'Coming days')}</h3>${up.map(x => `<div class="qrow"><span class="qd"><b>${esc(I.wd(H.parse(x.k).getDay()))}</b><small>${esc(I.short(H.parse(x.k)))}</small></span><span>${x.fix ? `<i class="muted">${L('تثبيت ومراجعة الأسبوع', 'Consolidate the week')}</i>` : esc(QP.fmt(q, x.a, x.b, ar))}</span></div>`).join('')}</div>` : '';
+  const gl = { e: L('متقن', 'Solid'), m: L('متوسط', 'Okay'), w: L('يحتاج إعادة', 'Needs work') };
+  const hist = Object.keys(q.log || {}).sort().reverse().slice(0, 10);
+  const histc = hist.length ? `<div class="card qlist"><h3>${L('ما حفظته مؤخراً', 'Recently memorised')}</h3>${hist.map(x => `<div class="qrow"><span class="qd"><b>${esc(I.wd(H.parse(x).getDay()))}</b><small>${esc(I.short(H.parse(x)))}</small></span><span>${esc(QP.fmt(q, q.log[x].a, q.log[x].b, ar))}</span>${q.log[x].g ? `<span class="qg-${q.log[x].g}">${esc(gl[q.log[x].g])}</span>` : ''}</div>`).join('')}</div>` : '';
+  const tip = `<div class="card ptip">${emo('💡')}<div><b>${L('كيف يُحسب الورد؟', 'How it works')}</b><p class="small">${L('يُقسَّم الباقي على أيام الحفظ المتبقية حتى تاريخ الختم، فإن فاتك يوم زاد ورد الأيام التالية قليلاً وبقي موعد الختم. المراجعة القريبة: ما حفظته في آخر 5 أيام حفظ. المراجعة البعيدة: كل ما حفظته قبل ذلك مقسوماً بحيث تمرّ عليه كاملاً كل أسبوع تقريباً، ولا تتجاوز جزءاً في اليوم. ما تقيّمه «يحتاج إعادة» يعود في المراجعة خلال أسبوع.', 'What is left is spread over the remaining memorisation days until the finish date, so a missed day makes the next ones slightly longer and the date holds. Recent review: the last 5 memorisation days. Older review: everything before that, split so you go over it about once a week, never more than one juz a day. Anything marked “needs work” comes back within a week.')}</p></div></div>`;
+  return head + hero + today + upc + histc + tip + pDelBtn(p) + localNote();
+}
+function qSubmit(old, name, color) {
+  const r = qRead();
+  if (!r.end || r.end < r.start) { toast(L('حدّد مدة أو تاريخ ختم بعد تاريخ البدء', 'Set a duration or a finish date after the start')); $('#q-mon')?.focus(); return; }
+  if (!r.days.length) { toast(L('اختر يوم حفظ واحداً على الأقل', 'Pick at least one memorisation day')); return; }
+  const lock = old?.q?.pos > 0, label = lock ? old.q.label : qLabel(r.sc);
+  const q = { ...(old?.q || { pos: 0, log: {} }), ...(lock ? {} : { seg: r.seg, sc: r.sc, label, start: r.start }), end: r.end, days: r.days, fix: r.fix, time: r.time };
+  if (!QP.memoDays(q, q.start, q.end)) { toast(L('لا يوجد يوم حفظ بين البدء والختم', 'No memorisation day between start and finish')); return; }
+  name = name || label;
+  if (old) { St.put('programs', { ...S.programs[old.id], name, color, q }); closeScreen(); render(true); toast(L('حُفظ البرنامج وأُعيد توزيع الورد', 'Plan saved and portions redistributed')); return; }
+  const o = { id: uid(), name, desc: '', kind: 'quran', icon: 'quran', color: color || '#A9D5D2', days: PN({}).days, done: {}, shop: {}, q, active: true, order: progs().length, created: Date.now() };
+  St.put('programs', o); closeScreen(); ui.pweek = 0; ui.pday = null;
+  if (ui.route === 'programs') { ui.pid = o.id; render(true); scrollTo(0, 0); } else { ui.pidNext = o.id; location.hash = 'programs'; }
+  toast(L('أُنشئ برنامج الحفظ. بارك الله لك فيه', 'Memorisation plan created. May it be blessed') + ' 🌙');
+}
+function qChk(p, d) {
+  const k = H.tk(); if (d.k !== k) { toast(L('يمكن تأشير ورد اليوم فقط', "Only today's portion can be ticked")); return; }
+  const m = { ...(p.done[k] || {}) }, on = !m[d.it], q = { ...p.q, log: { ...(p.q.log || {}) } };
+  if (d.it === 'n') {
+    if (on) { const r = QP.portion(q, k); if (!r) return; q.log[k] = { a: r.a, b: r.b, g: '' }; q.pos = r.b; }
+    else { const r = q.log[k]; if (r && q.pos === r.b) { q.pos = r.a; delete q.log[k]; } }
+  }
+  if (on) m[d.it] = 1; else delete m[d.it];
+  p.q = q; p.done = { ...p.done, [k]: m }; if (!Object.keys(m).length) delete p.done[k];
+  St.put('programs', p); render(true);
+  if (!on) return;
+  if (d.it === 'n' && QP.stats(q, k).finished) { confetti(); toast(L('ختمت ما خطّطت لحفظه! تقبّل الله منك', 'You memorised it all! May Allah accept it') + ' 🎉'); return; }
+  const all = qItems(p, k); if (all.length && all.every(i => m[i.id])) { confetti(); toast(L('أتممت ورد اليوم. تقبّل الله', "Today's portion done. May Allah accept it") + ' 🌙'); }
+  else toast(L('بارك الله فيك', 'May Allah bless you') + ' ✨');
+}
 function sPForm(id, extra) {
   const p = id ? getP(id) : null, kinds = PKINDS(), kind = p?.kind || extra?.kind || 'sport', kd = kinds[kind];
   const v = p || { name: '', desc: '', color: kd.color, active: true };
   return sbar(p ? L('تعديل البرنامج', 'Edit plan') : L('إنشاء برنامج', 'Create a plan')) + `<form class="form" id="pform" data-id="${p ? esc(p.id) : ''}" novalidate>
   ${p ? '' : `<div class="pnewh">${pArt('new', 'pn')}<p>${L('خطوة نحو حياة أكثر تنظيماً', 'A step towards a more organised life')} ${emo('✨')}</p></div>`}
   <div class="field"><span>${L('نوع البرنامج', 'Kind of plan')}</span><div class="ktiles">${Object.keys(kinds).map(k => `<label><input type="radio" name="pkind" value="${k}" ${kind === k ? 'checked' : ''} ${p ? 'disabled' : ''}><span style="--fc:${kinds[k].color}">${pArt(k, 'pk')}<b>${esc(kinds[k].n)}</b></span></label>`).join('')}</div></div>
-  <label class="field"><span>${L('اسم البرنامج', 'Plan name')} <em class="req">*</em></span><input type="text" id="pg-name" maxlength="50" value="${esc(v.name)}" placeholder="${esc(kind === 'sport' ? L('مثال: برنامج الرياضة الأسبوعي', 'e.g. My weekly workouts') : kind === 'cook' ? L('مثال: قائمة طبخ الأسبوع', 'e.g. This week’s menu') : kind === 'study' ? L('مثال: مراجعة الامتحانات', 'e.g. Exam revision') : L('مثال: ترتيب البيت', 'e.g. Home reset'))}"></label>
-  <label class="field"><span>${L('وصف قصير', 'Short description')} <small class="muted">${L('(اختياري)', '(optional)')}</small></span><input type="text" id="pg-desc" maxlength="60" value="${esc(v.desc || '')}" placeholder="${esc(kind === 'sport' ? L('مشي + تمارين الجسم', 'Walking + full body') : kind === 'cook' ? L('وجبات صحية ومتنوعة', 'Healthy, varied meals') : L('مراجعة وتنظيم المذاكرة', 'Review and organise'))}"></label>
+  <label class="field"><span>${L('اسم البرنامج', 'Plan name')} <em class="req">*</em></span><input type="text" id="pg-name" maxlength="50" value="${esc(v.name)}" placeholder="${esc(kind === 'quran' ? L('مثال: حفظ سورة البقرة', 'e.g. Memorise Al-Baqarah') : kind === 'sport' ? L('مثال: برنامج الرياضة الأسبوعي', 'e.g. My weekly workouts') : kind === 'cook' ? L('مثال: قائمة طبخ الأسبوع', 'e.g. This week’s menu') : kind === 'study' ? L('مثال: مراجعة الامتحانات', 'e.g. Exam revision') : L('مثال: ترتيب البيت', 'e.g. Home reset'))}"></label>
+  ${kind === 'quran' ? qFields(p?.q) : ''}
+  <label class="field" ${kind === 'quran' ? 'hidden' : ''}><span>${L('وصف قصير', 'Short description')} <small class="muted">${L('(اختياري)', '(optional)')}</small></span><input type="text" id="pg-desc" maxlength="60" value="${esc(v.desc || '')}" placeholder="${esc(kind === 'sport' ? L('مشي + تمارين الجسم', 'Walking + full body') : kind === 'cook' ? L('وجبات صحية ومتنوعة', 'Healthy, varied meals') : L('مراجعة وتنظيم المذاكرة', 'Review and organise'))}"></label>
   ${!p && (kind === 'sport' || kind === 'cook') ? `<div class="field"><span>${L('كيف تبدأ؟', 'How do you want to start?')}</span><div class="pills"><label><input type="radio" name="pstart" value="ex" checked><span>${L('من مثال جاهز', 'From an example')}</span></label><label><input type="radio" name="pstart" value="empty"><span>${L('فارغ', 'Empty')}</span></label></div><span class="small muted">${L('المثال مجرد بداية: غيّر أو احذف ما تريد.', 'The example is only a start: change or delete anything.')}</span></div>` : ''}
   <div class="field"><span>${L('اختر لوناً', 'Pick a colour')}</span><div class="opts colopt">${FCOLS.map((c, i) => `<label><input type="radio" name="pcol" value="${c}" ${v.color === c ? 'checked' : ''} aria-label="${L('لون', 'Colour')} ${i + 1}"><span style="--c:${c}"></span></label>`).join('')}</div></div>
-  <button class="btn" type="submit">${p ? `${ic('check', 'sm')}${L('حفظ', 'Save')}` : `${L('التالي', 'Next')} ${arrow()}`}</button></form>`;
+  <button class="btn" type="submit">${p ? `${ic('check', 'sm')}${L('حفظ', 'Save')}` : `${L('التالي', 'Next')} ${arrow()}`}</button>${p ? pDelBtn(p) : ''}</form>`;
 }
 function sPItem(pid, extra) {
   const p = getP(pid); if (!p) return null;
@@ -618,7 +741,7 @@ function sPSet(pid) {
   return sbar(L('إعدادات البرنامج', 'Plan settings'), `<span class="ibtn">${ic('settings')}</span>`) + `
   <div class="card pcard static" style="--fc:${esc(p.color)}"><span class="pcimg">${pArt(p.kind, 'pk')}</span><span class="pc1"><b>${esc(p.name)}</b>${pBadge(p)}<span class="pdesc">${esc(pDesc(p))}</span></span></div>
   <div class="card srows">${row('pedit', 'pencil', L('تعديل البرنامج', 'Edit plan'))}${row('ptoggle', p.active ? 'pause' : 'play', p.active ? L('إيقاف مؤقت', 'Pause') : L('استئناف البرنامج', 'Resume'), 'amber')}
-   ${row('pcopyday', 'copy', L(`نسخ يوم ${I.wd(ui.pday ?? H.today().getDay(), 'long')} إلى أيام أخرى`, `Copy ${I.wd(ui.pday ?? H.today().getDay(), 'long')} to other days`), 'blue', `data-wd="${ui.pday ?? H.today().getDay()}"`)}
+   ${p.kind === 'quran' ? '' : row('pcopyday', 'copy', L(`نسخ يوم ${I.wd(ui.pday ?? H.today().getDay(), 'long')} إلى أيام أخرى`, `Copy ${I.wd(ui.pday ?? H.today().getDay(), 'long')} to other days`), 'blue', `data-wd="${ui.pday ?? H.today().getDay()}"`)}
    ${row('pdup', 'calendar-days', L('تكرار كبرنامج جديد', 'Duplicate as a new plan'), 'blue')}${p.kind === 'cook' ? row('pshop', 'list-checks', L('قائمة المشتريات', 'Shopping list')) : ''}${row('pdel', 'trash2', L('حذف البرنامج', 'Delete plan'), 'red')}</div>
   <div class="card ptip">${emo('💡')}<div><b>${L('ملاحظة', 'Note')}</b><p class="small">${L('البرنامج يتكرر وحده كل أسبوع. انسخ يوماً كاملاً إلى أيام أخرى لتوفير الوقت، وأوقفه مؤقتاً في السفر أو المرض دون أن تفقد سجلّه.', 'A plan repeats by itself every week. Copy a whole day to other days to save time, and pause it while travelling or ill without losing its history.')}</p></div></div>`;
 }
@@ -1114,7 +1237,7 @@ const SCREENS = {
   jwrite: { draw: sJWrite, after: () => jCount('jw') }, edetail: { live: 1, draw: sEDetail }, pin: { draw: sPin }, imp: { draw: sImport },
   tform: { draw: sTForm }, tdetail: { live: 1, draw: sTDetail }, focus: { draw: sFocus },
   lform: { draw: sLForm }, ldetail: { live: 1, draw: sLDetail }, fdform: { draw: sFForm },
-  pform: { draw: sPForm }, pitem: { draw: sPItem }, pshop: { live: 1, draw: sPShop }, pcopy: { draw: sPCopy }, pset: { live: 1, draw: sPSet }, pwin: { draw: sPWin }
+  pform: { draw: sPForm, after: () => qCalc() }, pitem: { draw: sPItem }, pshop: { live: 1, draw: sPShop }, pcopy: { draw: sPCopy }, pset: { live: 1, draw: sPSet }, pwin: { draw: sPWin }
 };
 
 /* ================= ONBOARDING ================= */
@@ -1315,9 +1438,10 @@ const ACT = {
   pk: d => { ui.pk = d.v; render(true); },
   pset: d => openScreen('pset', d.id),
   ptoggle: d => { const p = getP(d.id); p.active = !p.active; save('programs', p); toast(p.active ? L('عاد البرنامج إلى رئيسيتك', 'The plan is back on Home') : L('أُوقف البرنامج مؤقتاً. سجلّه محفوظ.', 'Plan paused. Its history is kept.')); },
-  pdup: d => { const p = getP(d.id); const days = {}; for (let i = 0; i < 7; i++) days[i] = p.days[i].map(x => ({ ...x, id: uid() })); const o = { ...p, id: uid(), name: L(`${p.name} (نسخة)`, `${p.name} (copy)`), days, done: {}, shop: {}, list: shopItems(p).map(x => ({ ...x, id: uid(), done: false })), cheer: '', active: true, order: progs().length, created: Date.now() }; St.put('programs', o); closeScreen(); ui.pid = o.id; ui.pday = null; render(true); scrollTo(0, 0); toast(L('أُنشئت نسخة من البرنامج', 'Plan duplicated')); },
+  pdup: d => { const p = getP(d.id); const days = {}; for (let i = 0; i < 7; i++) days[i] = p.days[i].map(x => ({ ...x, id: uid() })); const o = { ...p, id: uid(), name: L(`${p.name} (نسخة)`, `${p.name} (copy)`), days, done: {}, shop: {}, ...(p.q ? { q: { ...p.q, pos: 0, log: {}, start: H.tk() } } : {}), list: shopItems(p).map(x => ({ ...x, id: uid(), done: false })), cheer: '', active: true, order: progs().length, created: Date.now() }; St.put('programs', o); closeScreen(); ui.pid = o.id; ui.pday = null; render(true); scrollTo(0, 0); toast(L('أُنشئت نسخة من البرنامج', 'Plan duplicated')); },
   pshare: d => { const p = getP(d.id), w = weekProg(p), t = L(`أنجزت ${pct(w.p)} من «${p.name}» هذا الأسبوع مع HabitBloom 🌸`, `I've done ${pct(w.p)} of "${p.name}" this week with HabitBloom 🌸`); if (!window.claude && navigator.share) navigator.share({ text: t }).catch(() => {}); else copyText(t, L('نُسخ النص، الصقه حيث تشاء', 'Copied, paste it anywhere')); },
   pback: () => { ui.pid = null; ui.pview = null; render(true); scrollTo(0, 0); },
+  qgrade: d => { const p = getP(d.id), k = H.tk(); if (!p?.q?.log?.[k]) return; p.q = { ...p.q, log: { ...p.q.log, [k]: { ...p.q.log[k], g: d.v } } }; save('programs', p); if (d.v === 'w') toast(L('سيعود هذا المقطع في المراجعة خلال الأيام القادمة', 'This passage will come back in your reviews this week')); else toast(L('بارك الله فيك', 'May Allah bless you') + ' 🌸'); },
   pcol: d => { const p = getP(d.id), m = new Set(p.meals || ['l', 'd']); m.has(d.v) ? m.delete(d.v) : m.add(d.v); p.meals = [...m]; St.put('programs', p); render(true); },
   pview: d => { ui.pview = d.v; if (d.wd != null && d.wd !== '') ui.pday = +d.wd; render(true); if (d.wd != null && d.wd !== '') $('#pdaylist')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
   padd: d => openScreen('pform', null, { kind: d.kind || 'sport' }),
@@ -1330,7 +1454,7 @@ const ACT = {
   pidel: d => { const p = getP(d.id); if (!p) return; const before = JSON.parse(JSON.stringify(S.programs[d.id])); p.days[d.wd] = p.days[d.wd].filter(x => x.id !== d.it); St.put('programs', p); closeScreen(); render(true); toast(L('حُذف من هذا اليوم', 'Removed from this day'), () => { St.put('programs', before); render(true); }); },
   pchk: d => {
     if (d.k > H.tk()) { toast(L('هذا اليوم لم يأتِ بعد', "That day hasn't come yet")); return; }
-    const p = getP(d.id); if (!p) return; const m = { ...(p.done[d.k] || {}) };
+    const p = getP(d.id); if (!p) return; if (p.kind === 'quran') { qChk(p, d); return; } const m = { ...(p.done[d.k] || {}) };
     if (m[d.it]) delete m[d.it]; else m[d.it] = 1;
     p.done = { ...p.done, [d.k]: m }; if (!Object.keys(m).length) delete p.done[d.k];
     save('programs', p);
@@ -1579,8 +1703,9 @@ document.addEventListener('submit', async e => {
     if (old) St.put('folders', { ...old, name, icon, color }); else { const n = newFolder(name, icon, color); if (ui.route === 'library') ui.lf = n.id; }
     closeScreen(); render(true); toast(old ? L('حُفظ الملف', 'Folder saved') : L('أُنشئ الملف', 'Folder created'));
   } else if (f.id === 'pform') {
-    const name = $('#pg-name').value.trim(); if (!name) { $('#pg-name').focus(); return; }
     const old = f.dataset.id ? getP(f.dataset.id) : null, color = document.querySelector('[name=pcol]:checked')?.value;
+    if ((old?.kind || document.querySelector('[name=pkind]:checked')?.value) === 'quran') { qSubmit(old, $('#pg-name').value.trim(), color); return; }
+    const name = $('#pg-name').value.trim(); if (!name) { $('#pg-name').focus(); return; }
     const desc = $('#pg-desc').value.trim();
     if (old) { St.put('programs', { ...S.programs[old.id], name, desc, color }); closeScreen(); render(true); toast(L('حُفظ البرنامج', 'Plan saved')); return; }
     const kind = document.querySelector('[name=pkind]:checked')?.value || 'other', ex = document.querySelector('[name=pstart]:checked')?.value === 'ex';
@@ -1644,6 +1769,7 @@ document.addEventListener('input', e => {
   else if (t.name === 'trep') $('#t-days').classList.toggle('off', t.value !== 'custom');
   else if (t.id === 't-nodate') { ['#t-date', '#t-time'].forEach(s => $(s).disabled = t.checked); const rf = $('#t-repf'); rf.style.opacity = t.checked ? .5 : ''; rf.style.pointerEvents = t.checked ? 'none' : ''; }
   else if (t.closest?.('#cform')) updEnd();
+  else if (t.closest?.('.qf')) qCalc();
 });
 document.addEventListener('change', e => {
   const t = e.target;
