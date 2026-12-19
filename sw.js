@@ -1,5 +1,5 @@
 /* HabitBloom service worker: keeps the app working offline. Bump VERSION after changing any file. */
-const VERSION = 'hb-v9';
+const VERSION = 'hb-v10';
 const SHELL = [
   './',
   './app.css',
