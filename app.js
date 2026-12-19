@@ -14,14 +14,14 @@ const COLORS = ['#2A7F86', '#3E9B63', '#F4A04A', '#EE6F61', '#A780C8', '#5B9BD5'
 const EMOJI = { sprout: '🌱', 'book-open': '📖', quran: '📗', mosque: '🕌', beads: '📿', charity: '💝', 'glass-water': '💧', dumbbell: '🏋️', flower2: '🪷', 'hand-heart': '🤲', languages: '🗣️', moon: '🌙', 'pen-line': '✍️', footprints: '🚶', bike: '🚴', apple: '🍎', coffee: '☕', music: '🎵', brain: '🧠', sun: '☀️', bed: '🛏️', smartphone: '📵', heart: '❤️', leaf: '🌿', droplets: '💦', star: '⭐', target: '🎯', feather: '🪶' };
 const ICON_SET = Object.keys(EMOJI);
 const ARTS = ['cupcake', 'books', 'mug', 'openbook', 'flower-l', 'trophy'];
-const ROUTES = ['today', 'habits', 'challenges', 'todo', 'journal', 'insights', 'settings', 'library'];
+const ROUTES = ['today', 'habits', 'challenges', 'todo', 'journal', 'insights', 'settings', 'library', 'programs'];
 const art = (n, cls = 'art', st = '') => `<img class="${cls}" src="img/${ARTS.includes(n) || ['vase', 'logo', 'woman', 'flowers-c1', 'flowers-c2', 'leaves'].includes(n) ? n : 'cupcake'}.webp" alt="" ${st ? `style="${st}"` : ''}>`;
 const chev = () => `<span class="flip">${ic('chevron-right')}</span>`;
 const arrow = () => `<span class="flip" style="display:inline-flex">${ic('chevron-right', 'sm')}</span>`;
 
 let ready = false, dragging = null;
 const ui = { route: 'today', screen: null, reorder: false, ctab: 'active', itab: 'overview', jq: '', jmonth: '', jmood: 0,
-  range: 'month', unlocked: false, onb: null, cheered: '', ttab: 'today', treorder: false, tip: null, tcheered: '', lf: '', ls: 'later', lt: 'all', lq: '', lplay: null, lTypeTouched: false };
+  range: 'month', unlocked: false, onb: null, cheered: '', ttab: 'today', treorder: false, tip: null, tcheered: '', lf: '', ls: 'later', lt: 'all', lq: '', lplay: null, lTypeTouched: false, pid: null, pidNext: null, pday: null, pweek: 0 };
 
 /* ================= data ================= */
 const prefs = () => S.settings.prefs || {};
@@ -33,7 +33,7 @@ const chals = () => Object.values(S.challenges).map(H.normChal);
 const entries = () => Object.values(S.journal).filter(e => e && e.date).sort((a, b) => b.date.localeCompare(a.date));
 const getH = id => S.habits[id] && H.normHabit(S.habits[id]);
 const getC = id => S.challenges[id] && H.normChal(S.challenges[id]);
-const isEmpty = () => !Object.keys(S.habits).length && !Object.keys(S.challenges).length && !Object.keys(S.journal).length && !Object.keys(S.tasks || {}).length && !Object.keys(S.links || {}).length;
+const isEmpty = () => !Object.keys(S.habits).length && !Object.keys(S.challenges).length && !Object.keys(S.journal).length && !Object.keys(S.tasks || {}).length && !Object.keys(S.links || {}).length && !Object.keys(S.programs || {}).length;
 const moodOf = v => I.MOODS.find(m => m.v === +v);
 const T = HBT;
 const tasks = () => Object.values(S.tasks || {}).map(T.norm);
@@ -87,7 +87,7 @@ const RIBBON = t => `<svg class="ribbon" viewBox="0 0 360 84" role="img" aria-la
 /* ================= shell ================= */
 function renderTabs() {
   const tb = [['today', 'house', L('الرئيسية', 'Home')], ['challenges', 'trophy', L('التحديات', 'Challenges')], ['todo', 'square-check-big', L('المهام', 'To-Do')], ['journal', 'notebook-pen', L('اليوميات', 'Journal')], ['insights', 'chart-column', L('الإحصاءات', 'Insights')]];
-  const cur = ui.route === 'habits' || ui.route === 'library' ? 'today' : ui.route;
+  const cur = ui.route === 'habits' || ui.route === 'library' || ui.route === 'programs' ? 'today' : ui.route;
   $('#tabs').innerHTML = tb.map(t => `<a href="#${t[0]}" ${cur === t[0] ? 'aria-current="page"' : ''}><span class="ic">${ic(t[1])}</span><span>${t[2]}</span></a>`).join('');
   document.body.dataset.route = ui.route;
 }
@@ -110,6 +110,7 @@ function route() {
   const was = ui.route;
   ui.route = ROUTES.includes(h) ? h : 'today';
   if (ui.route === 'library' && was !== 'library') { ui.lf = ''; ui.lq = ''; }
+  if (ui.route === 'programs' && was !== 'programs') { ui.pid = ui.pidNext || null; ui.pidNext = null; ui.pweek = 0; ui.pday = null; }
   if (ui.screen) closeScreen();
   render(true);
   scrollTo(0, 0);
@@ -126,7 +127,8 @@ function dueReminders() {
   const n = new Date(), hm = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`, k = H.tk();
   const hs = habits().filter(h => h.reminder && h.reminder <= hm && H.status(h, H.today(), hard()) === 'pending');
   const ts = T.on(tasks(), k).filter(t => !t.done[k] && (t.reminder || t.time) && (t.reminder || t.time) <= hm);
-  return [...hs, ...ts];
+  const ps = todayProgItems().filter(x => !x.done && x.it.time && x.it.time <= hm).map(x => ({ name: x.it.t }));
+  return [...hs, ...ts, ...ps];
 }
 function vToday() {
   const { t, k, hs, hd, planned, doneN, p } = todayNums(), pr = prefs(), tn = taskNums(k);
@@ -165,7 +167,7 @@ function vToday() {
    : `<button class="fbox empty" data-act="focus"><span class="ft">${ic('target', 'sm')}<span>${L('اختر أهم شيء اليوم', 'Pick the one thing that matters')}</span></span><span class="fgo">${ic('plus')}</span></button>`}</div>`;
   const je = S.journal[k], g1 = je?.grat?.find(Boolean);
   const grat = `<div class="card gratc"><h3>${emo('💜')} ${L('لحظة امتنان', 'A moment of gratitude')}</h3><p class="small">${g1 ? L('اليوم أنا ممتنّ لـ: ', 'Today I am grateful for: ') + `<b class="hand">${esc(g1)}</b>` : L('ما الذي جعلك تبتسم اليوم؟', 'What made you smile today?')}</p><a class="btn soft sm" href="#journal">${L('اكتب في يومياتك', 'Write in your journal')} ${arrow()}</a></div>`;
-  return head + remind + progCard + stats + habitsCard + tasksCard + `<div class="duo">${focus}${grat}</div>` + libCard() + localNote();
+  return head + remind + progCard + stats + habitsCard + tasksCard + planCard() + `<div class="duo">${focus}${grat}</div>` + libCard() + localNote();
 }
 function hRow(h, t, k, hd) {
   const v = H.val(h, k), tg = H.target(h), done = H.isDone(h, k);
@@ -450,6 +452,159 @@ function openLinkForm(raw, title) {
   return true;
 }
 
+/* ================= PROGRAMS (weekly plans: sport, cooking, study…) ================= */
+const PICONS = ['dumbbell', 'shoe', 'bike', 'lotus', 'water', 'apple', 'coffee', 'book', 'brain', 'quran', 'pen', 'sprout', 'target', 'star', 'heart', 'sun'];
+const PKINDS = () => ({
+  sport: { n: L('رياضة', 'Workout'), icon: 'dumbbell', color: '#F5C6A5', item: L('تمرين', 'Exercise'), ph: L('مثلاً: مشي سريع 30 دقيقة', 'e.g. Brisk walk, 30 min') },
+  cook: { n: L('طبخ', 'Cooking'), icon: 'apple', color: '#B8D8C5', item: L('طبق', 'Dish'), ph: L('مثلاً: طاجين دجاج بالزيتون', 'e.g. Chicken and olive tagine') },
+  study: { n: L('دراسة', 'Study'), icon: 'book', color: '#D9C8EA', item: L('درس', 'Lesson'), ph: L('مثلاً: مراجعة الفصل الثاني', 'e.g. Review chapter two') },
+  other: { n: L('أخرى', 'Other'), icon: 'target', color: '#A9D5D2', item: L('بند', 'Item'), ph: L('ماذا تريد أن تفعل هذا اليوم؟', 'What do you want to do that day?') }
+});
+const MEALS = () => ({ b: L('فطور', 'Breakfast'), l: L('غداء', 'Lunch'), d: L('عشاء', 'Dinner'), s: L('وجبة خفيفة', 'Snack') });
+const pIc = n => `<img class="ici" src="img/ic/${HICON[n] ? HICON[n] : PICONS.includes(n) ? n : 'target'}.webp" alt="">`;
+const PN = o => { const p = { name: '', kind: 'other', icon: 'target', color: '#A9D5D2', days: {}, done: {}, shop: {}, active: true, order: 0, created: 0, ...o }; for (let i = 0; i < 7; i++) p.days[i] = Array.isArray(p.days[i]) ? p.days[i] : []; return p; };
+const progs = () => Object.values(S.programs || {}).filter(p => p && p.name).map(PN).sort((a, b) => (a.order - b.order) || a.created - b.created);
+const getP = id => S.programs?.[id] && PN(S.programs[id]);
+function weekDates(off = 0) {
+  const order = I.weekOrder(), t = H.today(), start = H.add(t, -order.indexOf(t.getDay()) + 7 * off);
+  return order.map((wd, i) => { const d = H.add(start, i); return { wd, d, k: H.key(d) }; });
+}
+const itemsOn = (p, wd) => p.days[wd] || [];
+const mealOrder = it => ['b', 'l', 's', 'd'].indexOf(it.slot || 'z');
+function weekProg(p, off = 0) {
+  const tk = H.tk(); let n = 0, d = 0;
+  const ck = p.created ? H.key(new Date(p.created)) : '';
+  weekDates(off).forEach(o => { if (o.k > tk || o.k < ck) return; const its = itemsOn(p, o.wd); n += its.length; d += its.filter(it => p.done[o.k]?.[it.id]).length; });
+  return { n, d, p: n ? d / n : null };
+}
+function todayProgItems() {
+  const t = H.today(), k = H.tk(), out = [];
+  progs().filter(p => p.active).forEach(p => itemsOn(p, t.getDay()).slice().sort((a, b) => mealOrder(a) - mealOrder(b) || (a.time || '').localeCompare(b.time || '')).forEach(it => out.push({ p, it, k, done: !!p.done[k]?.[it.id] })));
+  return out;
+}
+function pItemRow(p, it, k, o = {}) {
+  const done = !!p.done[k]?.[it.id], fut = k > H.tk(), m = it.slot && MEALS()[it.slot];
+  return `<div class="pit ${done ? 'done' : ''}"><button class="tchk ${done ? 'on' : ''}" data-act="pchk" data-id="${esc(p.id)}" data-it="${esc(it.id)}" data-k="${k}" aria-pressed="${done}" aria-label="${esc(it.t)}" ${fut ? 'aria-disabled="true"' : ''}>${done ? ic('check') : ''}</button>
+   <button class="pbody" data-act="${o.home ? 'pgo' : 'piedit'}" data-id="${esc(p.id)}" data-it="${esc(it.id)}" data-wd="${o.wd ?? ''}"><b>${esc(it.t)}</b>${it.note ? `<span class="tsub">${esc(it.note.split('\n')[0].slice(0, 80))}</span>` : ''}
+   <span class="tchips">${o.home ? `<span class="chp" style="background:${esc(p.color)};color:var(--deep)">${esc(p.name)}</span>` : ''}${m ? `<span class="chp meal">${esc(m)}</span>` : ''}${it.time ? `<span class="chp">${ic('clock', 'sm')}${esc(it.time)}</span>` : ''}${it.ing ? `<span class="chp">${ic('list', 'sm')}${L('مكوّنات', 'Ingredients')}</span>` : ''}</span></button></div>`;
+}
+function planCard() {
+  const ps = progs(), items = todayProgItems();
+  let body;
+  if (!ps.length) body = `<p class="small muted">${L('خطّط لأسبوعك: برنامج رياضة، قائمة طبخ، أو مراجعة دروس، وتابع ما أنجزته كل يوم.', 'Plan your week: a workout plan, a cooking menu or a study schedule, and tick what you do each day.')}</p><div class="addrow"><button class="btn soft sm" data-act="padd" data-kind="sport">${pIc('dumbbell')}${L('برنامج رياضة', 'Workout plan')}</button><button class="btn soft sm" data-act="padd" data-kind="cook">${pIc('apple')}${L('برنامج طبخ', 'Cooking plan')}</button></div>`;
+  else if (!items.length) body = `<p class="small muted">${L('لا شيء في برامجك اليوم. يوم راحة!', 'Nothing in your plans today. A rest day!')} ${emo('🌿')}</p>`;
+  else { const d = items.filter(x => x.done).length; body = `<div class="tsum"><span><b>${d} / ${items.length}</b> ${L('منجزة', 'done')}</span><span class="prog g"><i style="width:${d / items.length * 100}%"></i></span></div><div class="plist">${items.slice(0, 5).map(x => pItemRow(x.p, x.it, x.k, { home: 1 })).join('')}</div>${items.length > 5 ? `<p class="small muted" style="text-align:center">${L(`و${items.length - 5} أخرى`, `+${items.length - 5} more`)}</p>` : ''}`; }
+  return `<div class="card dsec prg"><div class="spread"><h2>${ic('calendar-days')}${L('برنامج اليوم', "Today's plan")}</h2><a class="more" href="#programs">${L('برامجي', 'My plans')} ${arrow()}</a></div>${body}</div>`;
+}
+function vPrograms() {
+  const ps = progs(), p = ui.pid ? getP(ui.pid) : null;
+  if (ui.pid && !p) ui.pid = null;
+  if (p) return vProgram(p);
+  const head = `<section class="phead"><div class="lh1"><a class="ibtn flip" href="#today" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</a><div><h1>${L('برامجي', 'My plans')}</h1><p>${L('برامج أسبوعية تتكرر كل أسبوع', 'Weekly plans that repeat every week')}</p></div>${art('flowers-c1', 'art lart')}</div></section>`;
+  const cards = ps.map(x => { const w = weekProg(x), today = itemsOn(x, H.today().getDay()), kd = PKINDS()[x.kind] || PKINDS().other, cnt = Object.values(x.days).reduce((a, l) => a + l.length, 0);
+    return `<button class="pcard ${x.active ? '' : 'off'}" data-act="pgo" data-id="${esc(x.id)}" style="--fc:${esc(x.color)}"><span class="fic">${pIc(x.icon)}</span><span class="pc1"><b>${esc(x.name)}</b><span>${esc(kd.n)} · ${x.active ? (today.length ? L(`اليوم: ${today.length}`, `Today: ${today.length}`) : L('اليوم راحة', 'Rest today')) : L('متوقف', 'Paused')} · ${L(`${cnt} في الأسبوع`, `${cnt} a week`)}</span>
+     <span class="prog g"><i style="width:${(w.p || 0) * 100}%"></i></span></span><span class="pc2">${w.n ? pct(w.p) : '–'}<small>${L('هذا الأسبوع', 'this week')}</small></span></button>`; }).join('');
+  const kinds = PKINDS();
+  const add = `<div class="card pnew"><h3>${ic('plus', 'sm')} ${L('برنامج جديد', 'New plan')}</h3><div class="pkinds">${Object.keys(kinds).map(k => `<button data-act="padd" data-kind="${k}" style="--fc:${kinds[k].color}"><span class="fic">${pIc(kinds[k].icon)}</span>${esc(kinds[k].n)}</button>`).join('')}</div></div>`;
+  return head + (ps.length ? `<div class="plist2">${cards}</div>` : `<div class="card lempty">${art('mug', 'art')}<div><h2>${L('أسبوعك منظّم، بالك مرتاح', 'An organised week, a calm mind')}</h2><p class="small muted">${L('أنشئ برنامجاً أسبوعياً: ماذا تتمرّن كل يوم، ماذا تطبخ، أو ماذا تراجع. يتكرر كل أسبوع، وتضع علامة على ما أنجزته.', 'Make a weekly plan: what to train, cook or study each day. It repeats every week, and you tick what you did.')}</p></div></div>`) + add + localNote();
+}
+function vProgram(p) {
+  const kd = PKINDS()[p.kind] || PKINDS().other, wk = weekDates(ui.pweek), tk = H.tk(), ck = p.created ? H.key(new Date(p.created)) : '';
+  const sel = wk.find(o => o.wd === ui.pday) || wk.find(o => o.k === tk) || wk[0]; ui.pday = sel.wd;
+  const w = weekProg(p, ui.pweek), its = itemsOn(p, sel.wd).slice().sort((a, b) => mealOrder(a) - mealOrder(b) || (a.time || '').localeCompare(b.time || ''));
+  const label = ui.pweek === 0 ? L('هذا الأسبوع', 'This week') : ui.pweek === -1 ? L('الأسبوع الماضي', 'Last week') : ui.pweek === 1 ? L('الأسبوع القادم', 'Next week') : `${I.short(wk[0].d)} – ${I.short(wk[6].d)}`;
+  const days = wk.map(o => { const l = itemsOn(p, o.wd), dn = l.filter(it => p.done[o.k]?.[it.id]).length; return `<button data-act="pday" data-v="${o.wd}" aria-pressed="${o.wd === sel.wd}" class="${o.k === tk ? 'today' : ''} ${l.length && dn === l.length && o.k <= tk ? 'full' : ''}"><span>${esc(I.wd(o.wd))}</span><b>${o.d.getDate()}</b><i>${l.length ? (o.k <= tk && o.k >= ck ? `${dn}/${l.length}` : l.length) : '–'}</i></button>`; }).join('');
+  let list;
+  if (!its.length) list = `<div class="card empty slim">${emo('🌿', 'font-size:34px')}<p>${L('يوم راحة. لا شيء مخطط لهذا اليوم.', 'A rest day. Nothing planned for this day.')}</p></div>`;
+  else if (p.kind === 'cook') { const g = {}; its.forEach(it => (g[it.slot || '_'] = g[it.slot || '_'] || []).push(it)); list = ['b', 'l', 's', 'd', '_'].filter(s => g[s]).map(s => `<h3 class="tg">${esc(MEALS()[s] || L('أخرى', 'Other'))}</h3><div class="plist">${g[s].map(it => pItemRow(p, it, sel.k, { wd: sel.wd })).join('')}</div>`).join(''); }
+  else list = `<div class="plist">${its.map(it => pItemRow(p, it, sel.k, { wd: sel.wd })).join('')}</div>`;
+  const shopN = p.kind === 'cook' ? shopList(p).length : 0;
+  return `<section class="fhead" style="--fc:${esc(p.color)}"><div class="bar"><button class="ibtn flip" data-act="pback" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</button><h1>${esc(p.name)}</h1><button class="ibtn" data-act="pedit" data-id="${esc(p.id)}" aria-label="${L('تعديل البرنامج', 'Edit plan')}">${ic('pencil')}</button></div>
+   <div class="fbig"><span class="fic">${pIc(p.icon)}</span><span><b>${esc(kd.n)}</b>${p.active ? '' : ` · ${L('متوقف', 'Paused')}`}<br>${w.n ? L(`${label}: ${w.d} من ${w.n} (${pct(w.p)})`, `${label}: ${w.d} of ${w.n} (${pct(w.p)})`) : label}</span></div></section>
+  <div class="pweek"><button class="ibtn flip" data-act="pweek" data-d="-1" aria-label="${L('الأسبوع السابق', 'Previous week')}">${ic('chevron-left')}</button><b>${esc(label)}</b><button class="ibtn flip" data-act="pweek" data-d="1" aria-label="${L('الأسبوع التالي', 'Next week')}">${ic('chevron-right')}</button></div>
+  <div class="pdays">${days}</div>
+  <div class="sect lsect"><h2>${esc(I.wd(sel.wd, 'long'))} · ${esc(I.short(sel.d))}</h2><button class="btn soft sm" data-act="piadd" data-id="${esc(p.id)}" data-wd="${sel.wd}">${ic('plus', 'sm')}${esc(kd.item)}</button></div>
+  ${list}
+  <div class="addrow">${p.kind === 'cook' ? `<button class="btn soft sm" data-act="pshop" data-id="${esc(p.id)}">${ic('list-checks', 'sm')}${L('قائمة المشتريات', 'Shopping list')}${shopN ? ` (${shopN})` : ''}</button>` : ''}<button class="btn soft sm" data-act="pcopyday" data-id="${esc(p.id)}" data-wd="${sel.wd}" ${its.length ? '' : 'disabled'}>${ic('copy', 'sm')}${L('انسخ هذا اليوم إلى…', 'Copy this day to…')}</button></div>${localNote()}`;
+}
+function shopList(p) {
+  const seen = new Map();
+  Object.values(p.days).flat().forEach(it => String(it.ing || '').split(/\n|،|,|؛|;/).map(x => x.trim()).filter(Boolean).forEach(x => { const k = x.toLowerCase(); if (!seen.has(k)) seen.set(k, x); }));
+  return [...seen.values()];
+}
+/* screens */
+function sPForm(id, extra) {
+  const p = id ? getP(id) : null, kinds = PKINDS(), kind = p?.kind || extra?.kind || 'sport', kd = kinds[kind];
+  const v = p || { name: '', icon: kd.icon, color: kd.color, active: true };
+  return sbar(p ? L('تعديل البرنامج', 'Edit plan') : L('برنامج جديد', 'New plan')) + `<form class="form" id="pform" data-id="${p ? esc(p.id) : ''}" novalidate>
+  <div class="field"><span>${L('نوع البرنامج', 'Kind of plan')}</span><div class="cats">${Object.keys(kinds).map(k => `<label><input type="radio" name="pkind" value="${k}" ${kind === k ? 'checked' : ''} ${p ? 'disabled' : ''}><span style="--cb:${kinds[k].color};--c:var(--deep)">${pIc(kinds[k].icon)}${esc(kinds[k].n)}</span></label>`).join('')}</div></div>
+  <label class="field"><span>${L('اسم البرنامج', 'Plan name')} <em class="req">*</em></span><input type="text" id="pg-name" maxlength="50" value="${esc(v.name)}" placeholder="${esc(kind === 'sport' ? L('مثلاً: برنامجي الرياضي', 'e.g. My workout week') : kind === 'cook' ? L('مثلاً: قائمة طبخ الأسبوع', 'e.g. This week’s menu') : L('مثلاً: مراجعة الامتحانات', 'e.g. Exam revision'))}"></label>
+  ${!p && (kind === 'sport' || kind === 'cook') ? `<div class="field"><span>${L('كيف تبدأ؟', 'How do you want to start?')}</span><div class="pills"><label><input type="radio" name="pstart" value="ex" checked><span>${L('من مثال جاهز أعدّله', 'From an example')}</span></label><label><input type="radio" name="pstart" value="empty"><span>${L('فارغ', 'Empty')}</span></label></div><span class="small muted">${L('المثال مجرد بداية: غيّر أو احذف ما تريد.', 'The example is only a start: change or delete anything.')}</span></div>` : ''}
+  <div class="field"><span>${L('أيقونة', 'Icon')}</span><div class="opts icopt">${PICONS.map(n => `<label><input type="radio" name="picon" value="${n}" ${v.icon === n ? 'checked' : ''} aria-label="${n}"><span class="emo">${pIc(n)}</span></label>`).join('')}</div></div>
+  <div class="field"><span>${L('اللون', 'Colour')}</span><div class="opts colopt">${FCOLS.map((c, i) => `<label><input type="radio" name="pcol" value="${c}" ${v.color === c ? 'checked' : ''} aria-label="${L('لون', 'Colour')} ${i + 1}"><span style="--c:${c}"></span></label>`).join('')}</div></div>
+  ${p ? `<label class="optrow swl"><span>${ic('play')}</span><span><b>${L('البرنامج نشط', 'Plan is active')}</b><span class="small muted" style="display:block">${L('البرنامج المتوقف لا يظهر في الرئيسية.', 'A paused plan does not show on Home.')}</span></span><input type="checkbox" id="pg-active" ${v.active ? 'checked' : ''}><span class="switch"></span></label>` : ''}
+  <button class="btn" type="submit">${ic('check', 'sm')}${p ? L('حفظ', 'Save') : L('أنشئ البرنامج', 'Create plan')}</button>
+  ${p ? `<button type="button" class="btn danger" data-act="pdel" data-id="${esc(p.id)}">${ic('trash2', 'sm')}${L('حذف البرنامج', 'Delete plan')}</button>` : ''}</form>`;
+}
+function sPItem(pid, extra) {
+  const p = getP(pid); if (!p) return null;
+  const kd = PKINDS()[p.kind] || PKINDS().other, it = extra?.it ? itemsOn(p, extra.wd).find(x => x.id === extra.it) : null, wd = +extra?.wd;
+  if (extra?.it && !it) return null;
+  const v = it || { t: '', note: '', time: '', slot: p.kind === 'cook' ? 'l' : '', ing: '' };
+  return sbar(it ? L(`تعديل · ${I.wd(wd, 'long')}`, `Edit · ${I.wd(wd, 'long')}`) : L(`أضف إلى ${esc(p.name)}`, `Add to ${esc(p.name)}`)) + `<form class="form" id="piform" data-id="${esc(p.id)}" data-wd="${wd}" data-it="${it ? esc(it.id) : ''}" novalidate>
+  <label class="field"><span>${esc(kd.item)} <em class="req">*</em></span><input type="text" id="pi-t" maxlength="100" value="${esc(v.t)}" placeholder="${esc(kd.ph)}"></label>
+  ${p.kind === 'cook' ? `<div class="field"><span>${L('الوجبة', 'Meal')}</span><div class="pills">${Object.entries(MEALS()).map(([k, n]) => `<label><input type="radio" name="pislot" value="${k}" ${v.slot === k ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div></div>` : ''}
+  <label class="field"><span>${p.kind === 'sport' ? L('التفاصيل', 'Details') : p.kind === 'cook' ? L('ملاحظة أو طريقة', 'Note or recipe') : L('ملاحظة', 'Note')} <small class="muted">${L('(اختياري)', '(optional)')}</small></span><textarea id="pi-note" maxlength="800" style="min-height:70px" placeholder="${esc(p.kind === 'sport' ? L('مثلاً: سكوات 3×12، ضغط 3×8، بلانك 30 ثانية', 'e.g. Squats 3×12, push-ups 3×8, plank 30 s') : '')}">${esc(v.note)}</textarea></label>
+  ${p.kind === 'cook' ? `<label class="field"><span>${L('المكوّنات', 'Ingredients')} <small class="muted">${L('(سطر لكل مكوّن، تدخل في قائمة المشتريات)', '(one per line; they go into the shopping list)')}</small></span><textarea id="pi-ing" maxlength="800" style="min-height:80px" placeholder="${L('دجاج\nزيتون\nليمون مصيّر', 'Chicken\nOlives\nPreserved lemon')}">${esc(v.ing)}</textarea></label>` : ''}
+  <label class="field"><span>${L('الوقت', 'Time')} <small class="muted">${L('(اختياري، يظهر في التذكيرات)', '(optional, shows in reminders)')}</small></span><input type="time" id="pi-time" value="${esc(v.time)}"></label>
+  ${it ? '' : `<div class="field"><span>${L('أضفه إلى هذه الأيام', 'Add it to these days')}</span><div class="days7">${I.weekOrder().map(i => `<label><span>${esc(I.wd(i))}</span><input type="checkbox" name="piday" value="${i}" ${i === wd ? 'checked' : ''}><span class="c">${ic('check')}</span></label>`).join('')}</div></div>`}
+  <button class="btn" type="submit">${ic('check', 'sm')}${it ? L('حفظ', 'Save') : L('أضف', 'Add')}</button>
+  ${it ? `<button type="button" class="btn danger" data-act="pidel" data-id="${esc(p.id)}" data-wd="${wd}" data-it="${esc(it.id)}">${ic('trash2', 'sm')}${L('احذفه من هذا اليوم', 'Remove from this day')}</button>` : ''}</form>`;
+}
+function sPShop(pid) {
+  const p = getP(pid); if (!p) return null;
+  const l = shopList(p), got = l.filter(x => p.shop[x.toLowerCase()]).length;
+  return sbar(L('قائمة المشتريات', 'Shopping list')) + `<div class="card"><p class="small muted">${L('مجمّعة تلقائياً من مكوّنات كل أطباق الأسبوع في', 'Gathered from the ingredients of every dish this week in')} «${esc(p.name)}».</p>${l.length ? `<div class="spread" style="margin-top:8px"><b>${got} / ${l.length}</b><span class="prog g" style="flex:1;margin-inline-start:10px"><i style="width:${got / l.length * 100}%"></i></span></div>` : ''}</div>
+  ${l.length ? `<div class="sublist shop">${l.map(x => { const on = !!p.shop[x.toLowerCase()]; return `<button class="${on ? 'on' : ''}" data-act="pshoptick" data-id="${esc(p.id)}" data-v="${esc(x.toLowerCase())}" aria-pressed="${on}"><span class="tchk ${on ? 'on' : ''}">${on ? ic('check') : ''}</span><span>${esc(x)}</span></button>`; }).join('')}</div>
+  <div class="two"><button class="btn soft" data-act="pshopcopy" data-id="${esc(p.id)}">${ic('copy', 'sm')}${L('انسخ القائمة', 'Copy list')}</button><button class="btn line" data-act="pshopreset" data-id="${esc(p.id)}">${ic('undo2', 'sm')}${L('أسبوع جديد: امسح العلامات', 'New week: clear ticks')}</button></div>`
+    : `<div class="card empty slim"><p>${L('أضف المكوّنات في أطباقك لتظهر هنا.', 'Add ingredients to your dishes and they show up here.')}</p></div>`}`;
+}
+function sPCopy(pid, extra) {
+  const p = getP(pid); if (!p) return null; const from = +extra.wd;
+  return sbar(L(`انسخ ${I.wd(from, 'long')}`, `Copy ${I.wd(from, 'long')}`)) + `<form class="form" id="pcform" data-id="${esc(p.id)}" data-wd="${from}"><p class="muted">${L('اختر الأيام التي تريد أن تُضاف إليها بنود هذا اليوم.', 'Pick the days that should get this day’s items.')}</p>
+  <div class="days7">${I.weekOrder().filter(i => i !== from).map(i => `<label><span>${esc(I.wd(i))}</span><input type="checkbox" name="pcday" value="${i}"><span class="c">${ic('check')}</span></label>`).join('')}</div>
+  <label class="optrow swl"><span>${ic('repeat')}</span><span><b>${L('استبدل ما في تلك الأيام', 'Replace what those days have')}</b></span><input type="checkbox" id="pc-rep"><span class="switch"></span></label>
+  <button class="btn" type="submit">${ic('copy', 'sm')}${L('انسخ', 'Copy')}</button></form>`;
+}
+function progTemplate(kind) {
+  const ar = I.lang === 'ar', it = (t, note = '', extra = {}) => ({ id: uid(), t, note, time: '', slot: '', ing: '', ...extra });
+  const days = {}; for (let i = 0; i < 7; i++) days[i] = [];
+  if (kind === 'sport') {
+    const full = () => it(ar ? 'تمارين الجسم كاملاً' : 'Full-body workout', ar ? 'إحماء 5 دقائق\nسكوات 3×12\nضغط 3×8\nبلانك 3×30 ثانية\nتمدد 5 دقائق' : 'Warm-up 5 min\nSquats 3×12\nPush-ups 3×8\nPlank 3×30 s\nStretch 5 min');
+    const walk = () => it(ar ? 'مشي سريع 30 دقيقة' : 'Brisk walk, 30 min');
+    days[6] = [walk()]; days[0] = [full()]; days[1] = [it(ar ? 'تمدد ويوغا 15 دقيقة' : 'Stretching & yoga, 15 min')]; days[2] = [walk()]; days[3] = [full()]; days[4] = [walk(), it(ar ? 'تمارين البطن 10 دقائق' : 'Core, 10 min')];
+  } else if (kind === 'cook') {
+    const D = ar ? [
+      [6, 'l', 'طاجين دجاج بالزيتون', 'دجاج\nزيتون\nليمون مصيّر\nبصل\nثوم'], [6, 'd', 'شوربة خضار', 'جزر\nبطاطس\nكوسة'],
+      [0, 'l', 'عدس بالخضر', 'عدس\nجزر\nطماطم\nبصل'], [0, 'd', 'بيض بالطماطم وسلطة', 'بيض\nطماطم\nخيار'],
+      [1, 'l', 'سمك مشوي مع أرز', 'سمك\nأرز\nليمون'], [1, 'd', 'سلطة الحمص والتونة', 'حمص\nتونة\nخس'],
+      [2, 'l', 'لوبيا بالطماطم', 'لوبيا بيضاء\nطماطم\nبصل'], [2, 'd', 'شوربة حريرة', 'عدس\nحمص\nطماطم\nكزبرة'],
+      [3, 'l', 'دجاج مشوي مع خضر في الفرن', 'دجاج\nبطاطس\nجزر\nفلفل'], [3, 'd', 'معكرونة بالخضر', 'معكرونة\nطماطم\nكوسة'],
+      [4, 'l', 'كفتة بالطماطم', 'لحم مفروم\nطماطم\nبصل\nبقدونس'], [4, 'd', 'سندويتش صحي', 'خبز\nجبن\nخس'],
+      [5, 'l', 'كسكس بالخضر', 'كسكس\nجزر\nلفت\nكوسة\nحمص'], [5, 'd', 'وجبة خفيفة: فواكه ولبن', 'فواكه\nلبن']]
+      : [
+      [6, 'l', 'Chicken and olive tagine', 'Chicken\nOlives\nPreserved lemon\nOnion\nGarlic'], [6, 'd', 'Vegetable soup', 'Carrots\nPotatoes\nCourgettes'],
+      [0, 'l', 'Lentils with vegetables', 'Lentils\nCarrots\nTomatoes\nOnion'], [0, 'd', 'Eggs with tomatoes and a salad', 'Eggs\nTomatoes\nCucumber'],
+      [1, 'l', 'Grilled fish with rice', 'Fish\nRice\nLemon'], [1, 'd', 'Chickpea and tuna salad', 'Chickpeas\nTuna\nLettuce'],
+      [2, 'l', 'White beans in tomato sauce', 'White beans\nTomatoes\nOnion'], [2, 'd', 'Harira soup', 'Lentils\nChickpeas\nTomatoes\nCoriander'],
+      [3, 'l', 'Roast chicken and vegetables', 'Chicken\nPotatoes\nCarrots\nPeppers'], [3, 'd', 'Vegetable pasta', 'Pasta\nTomatoes\nCourgettes'],
+      [4, 'l', 'Meatballs in tomato sauce', 'Minced meat\nTomatoes\nOnion\nParsley'], [4, 'd', 'A healthy sandwich', 'Bread\nCheese\nLettuce'],
+      [5, 'l', 'Vegetable couscous', 'Couscous\nCarrots\nTurnips\nCourgettes\nChickpeas'], [5, 'd', 'Light: fruit and yoghurt', 'Fruit\nYoghurt']];
+    D.forEach(([wd, slot, t, ing]) => days[wd].push(it(t, '', { slot, ing })));
+  }
+  return days;
+}
+
 /* ================= CHALLENGES ================= */
 function vChallenges() {
   const cs = chals().map(c => ({ c, x: H.chal(c) }));
@@ -658,7 +813,7 @@ function vSettings() {
    <button class="btn danger sm" data-act="wipe">${ic('trash2', 'sm')}${L('حذف كل بياناتي نهائياً', 'Delete all my data')}</button></div>
   <div class="card" style="display:grid;gap:6px;justify-items:center;text-align:center">${art('logo', '', 'width:72px')}<b class="brand" style="font-size:28px">HabitBloom</b><p class="script" dir="ltr" style="font-family:Caveat,cursive;font-size:24px">Small steps. Big changes. ${emo('✨')}</p><p class="grow" dir="ltr">Grow Better Every Day ${emo('🤍')}</p><button class="btn line sm" data-act="replay">${L('عرض الجولة التعريفية', 'Replay the intro')}</button></div>`;
 }
-const VIEWS = { library: vLibrary, today: vToday, habits: vHabits, todo: vTodo, challenges: vChallenges, journal: vJournal, insights: vInsights, settings: vSettings };
+const VIEWS = { programs: vPrograms, library: vLibrary, today: vToday, habits: vHabits, todo: vTodo, challenges: vChallenges, journal: vJournal, insights: vInsights, settings: vSettings };
 const AFTER = {
   insights: () => { drawMood(); if (!moodRO && window.ResizeObserver) { moodRO = new ResizeObserver(() => drawMood()); moodRO.observe($('#view')); } },
   journal: () => jCount('jt')
@@ -882,7 +1037,8 @@ const SCREENS = {
   cform: { draw: sCForm, after: updEnd }, cdetail: { live: 1, draw: sCDetail }, cdone: { draw: sCDone },
   jwrite: { draw: sJWrite, after: () => jCount('jw') }, edetail: { live: 1, draw: sEDetail }, pin: { draw: sPin }, imp: { draw: sImport },
   tform: { draw: sTForm }, tdetail: { live: 1, draw: sTDetail }, focus: { draw: sFocus },
-  lform: { draw: sLForm }, ldetail: { live: 1, draw: sLDetail }, fdform: { draw: sFForm }
+  lform: { draw: sLForm }, ldetail: { live: 1, draw: sLDetail }, fdform: { draw: sFForm },
+  pform: { draw: sPForm }, pitem: { draw: sPItem }, pshop: { live: 1, draw: sPShop }, pcopy: { draw: sPCopy }
 };
 
 /* ================= ONBOARDING ================= */
@@ -1079,6 +1235,29 @@ function setChalDay(id, i) {
   if (x.state === 'active' && i === x.cur && c.done[i]) toast(L(`اليوم ${i} من ${c.len}: أحسنت!`, `Day ${i} of ${c.len}: nice work!`));
 }
 const ACT = {
+  pgo: d => { ui.pweek = 0; ui.pday = null; if (ui.route === 'programs') { ui.pid = d.id; render(true); scrollTo(0, 0); } else { ui.pidNext = d.id; location.hash = 'programs'; } },
+  pback: () => { ui.pid = null; render(true); scrollTo(0, 0); },
+  padd: d => openScreen('pform', null, { kind: d.kind || 'sport' }),
+  pedit: d => openScreen('pform', d.id),
+  pdel: async d => { const p = getP(d.id); if (!p) return; if (await ask({ title: L(`حذف «${p.name}»؟`, `Delete "${p.name}"?`), text: L('سيُحذف البرنامج وكل بنوده وسجلّه.', 'The plan, its items and its history will be deleted.'), ok: L('حذف', 'Delete'), danger: 1 })) { closeScreen(); ui.pid = null; remove('programs', d.id, L('حُذف البرنامج', 'Plan deleted')); } },
+  pday: d => { ui.pday = +d.v; render(true); },
+  pweek: d => { ui.pweek = Math.max(-52, Math.min(4, ui.pweek + +d.d)); render(true); },
+  piadd: d => openScreen('pitem', d.id, { wd: +d.wd }),
+  piedit: d => openScreen('pitem', d.id, { wd: +d.wd, it: d.it }),
+  pidel: d => { const p = getP(d.id); if (!p) return; const before = JSON.parse(JSON.stringify(S.programs[d.id])); p.days[d.wd] = p.days[d.wd].filter(x => x.id !== d.it); St.put('programs', p); closeScreen(); render(true); toast(L('حُذف من هذا اليوم', 'Removed from this day'), () => { St.put('programs', before); render(true); }); },
+  pchk: d => {
+    if (d.k > H.tk()) { toast(L('هذا اليوم لم يأتِ بعد', "That day hasn't come yet")); return; }
+    const p = getP(d.id); if (!p) return; const m = { ...(p.done[d.k] || {}) };
+    if (m[d.it]) delete m[d.it]; else m[d.it] = 1;
+    p.done = { ...p.done, [d.k]: m }; if (!Object.keys(m).length) delete p.done[d.k];
+    save('programs', p);
+    if (m[d.it] && d.k === H.tk()) { const all = todayProgItems(); if (all.length && all.every(x => x.done)) { confetti(); toast(L('أنهيت برنامج اليوم كاملاً! رائع', "You finished today's whole plan! Amazing") + ' 🌸'); } else toast(L('أحسنت!', 'Nice!') + ' ✨'); }
+  },
+  pshop: d => openScreen('pshop', d.id),
+  pshoptick: d => { const p = getP(d.id); p.shop = { ...p.shop }; if (p.shop[d.v]) delete p.shop[d.v]; else p.shop[d.v] = 1; save('programs', p); },
+  pshopcopy: d => { const p = getP(d.id); copyText(`${p.name}\n` + shopList(p).map(x => (p.shop[x.toLowerCase()] ? '✓ ' : '• ') + x).join('\n'), L('نُسخت قائمة المشتريات', 'Shopping list copied')); },
+  pshopreset: d => { const p = getP(d.id); p.shop = {}; save('programs', p); toast(L('مُسحت العلامات', 'Ticks cleared')); },
+  pcopyday: d => openScreen('pcopy', d.id, { wd: +d.wd }),
   lf: d => { ui.lf = d.v; ui.lq = ''; ui.ls = 'later'; render(true); scrollTo(0, 0); },
   ls: d => { ui.ls = d.v; render(true); },
   lt: d => { ui.lt = d.v; render(true); },
@@ -1207,7 +1386,7 @@ const ACT = {
   copyjson: () => copyText(backup(), L('نُسخت بياناتك كنص JSON', 'Your data was copied as JSON')),
   import: () => openScreen('imp'),
   demo: async () => { if (!isEmpty() && !await ask({ title: L('إضافة بيانات تجريبية؟', 'Add sample data?'), text: L('ستُضاف عادات وتحديات وتدوينات تجريبية إلى جانب بياناتك.', 'Sample habits, challenges and entries will be added next to yours.'), ok: L('إضافة', 'Add') })) return; loadDemo(); location.hash = 'today'; render(true); toast(L('أُضيفت البيانات التجريبية', 'Sample data added')); },
-  wipe: async () => { const w = L('حذف', 'DELETE'); if (await ask({ title: L('حذف كل بياناتك نهائياً؟', 'Permanently delete all your data?'), text: L(`ستُحذف كل العادات والتحديات والمهام واليوميات وروابط المكتبة والإعدادات بلا رجعة. اكتب «${w}» للتأكيد. ننصح بتنزيل نسخة احتياطية أولاً.`, `All habits, challenges, tasks, journal entries, library links and settings will be erased for good. Type ${w} to confirm. Download a backup first if unsure.`), ok: L('حذف نهائي', 'Delete forever'), danger: 1, typed: w })) { St.wipe(); ui.unlocked = false; closeScreen(); ui.onb = 0; drawOnb(); render(true); } },
+  wipe: async () => { const w = L('حذف', 'DELETE'); if (await ask({ title: L('حذف كل بياناتك نهائياً؟', 'Permanently delete all your data?'), text: L(`ستُحذف كل العادات والتحديات والمهام واليوميات وروابط المكتبة والبرامج والإعدادات بلا رجعة. اكتب «${w}» للتأكيد. ننصح بتنزيل نسخة احتياطية أولاً.`, `All habits, challenges, tasks, journal entries, library links, plans and settings will be erased for good. Type ${w} to confirm. Download a backup first if unsure.`), ok: L('حذف نهائي', 'Delete forever'), danger: 1, typed: w })) { St.wipe(); ui.unlocked = false; closeScreen(); ui.onb = 0; drawOnb(); render(true); } },
   replay: () => { ui.onb = 0; drawOnb(); },
   'onb-next': () => { ui.onb++; drawOnb(); },
   'onb-skip': () => { ui.onb = 4; drawOnb(); },
@@ -1307,6 +1486,29 @@ document.addEventListener('submit', async e => {
     if (folders().some(x => x.id !== old?.id && x.name.trim().toLowerCase() === name.toLowerCase())) { toast(L('لديك ملف بهذا الاسم', 'You already have a folder with that name')); return; }
     if (old) St.put('folders', { ...old, name, icon, color }); else { const n = newFolder(name, icon, color); if (ui.route === 'library') ui.lf = n.id; }
     closeScreen(); render(true); toast(old ? L('حُفظ الملف', 'Folder saved') : L('أُنشئ الملف', 'Folder created'));
+  } else if (f.id === 'pform') {
+    const name = $('#pg-name').value.trim(); if (!name) { $('#pg-name').focus(); return; }
+    const old = f.dataset.id ? getP(f.dataset.id) : null, icon = document.querySelector('[name=picon]:checked')?.value, color = document.querySelector('[name=pcol]:checked')?.value;
+    if (old) { St.put('programs', { ...S.programs[old.id], name, icon, color, active: $('#pg-active').checked }); closeScreen(); render(true); toast(L('حُفظ البرنامج', 'Plan saved')); return; }
+    const kind = document.querySelector('[name=pkind]:checked')?.value || 'other', ex = document.querySelector('[name=pstart]:checked')?.value === 'ex';
+    const days = ex ? progTemplate(kind) : PN({}).days;
+    const o = { id: uid(), name, kind, icon, color, days, done: {}, shop: {}, active: true, order: progs().length, created: Date.now() };
+    St.put('programs', o); closeScreen(); ui.pweek = 0; ui.pday = null;
+    if (ui.route === 'programs') { ui.pid = o.id; render(true); scrollTo(0, 0); } else { ui.pidNext = o.id; location.hash = 'programs'; }
+    toast(ex ? L('أُنشئ البرنامج من مثال. عدّله كما يناسبك.', 'Plan created from an example. Make it yours.') : L('أُنشئ البرنامج. أضف بنود كل يوم.', 'Plan created. Add items to each day.'));
+  } else if (f.id === 'piform') {
+    const t = $('#pi-t').value.trim(); if (!t) { $('#pi-t').focus(); return; }
+    const p = getP(f.dataset.id); if (!p) return;
+    const v = { t, note: $('#pi-note').value.trim(), time: $('#pi-time').value, slot: document.querySelector('[name=pislot]:checked')?.value || '', ing: $('#pi-ing')?.value.trim() || '' };
+    if (f.dataset.it) { const wd = +f.dataset.wd; p.days[wd] = p.days[wd].map(x => x.id === f.dataset.it ? { ...x, ...v } : x); }
+    else { const ds = [...document.querySelectorAll('[name=piday]:checked')].map(x => +x.value); if (!ds.length) { toast(L('اختر يوماً واحداً على الأقل', 'Pick at least one day')); return; } ds.forEach(wd => p.days[wd] = [...p.days[wd], { id: uid(), ...v }]); }
+    St.put('programs', p); closeScreen(); render(true); toast(f.dataset.it ? L('حُفظ', 'Saved') : L('أُضيف', 'Added') + ' ✨');
+  } else if (f.id === 'pcform') {
+    const p = getP(f.dataset.id), from = +f.dataset.wd, ds = [...document.querySelectorAll('[name=pcday]:checked')].map(x => +x.value);
+    if (!ds.length) { toast(L('اختر يوماً واحداً على الأقل', 'Pick at least one day')); return; }
+    const rep = $('#pc-rep').checked;
+    ds.forEach(wd => p.days[wd] = [...(rep ? [] : p.days[wd]), ...p.days[from].map(x => ({ ...x, id: uid() }))]);
+    St.put('programs', p); closeScreen(); render(true); toast(L(`نُسخ إلى ${ds.length} أيام`, `Copied to ${ds.length} days`));
   } else if (f.id === 'jt-form') saveJournal('jt', false);
   else if (f.id === 'jw-form') saveJournal('jw', false);
   else if (f.id === 'pinform') {
@@ -1317,7 +1519,7 @@ document.addEventListener('submit', async e => {
   } else if (f.id === 'impform') {
     let data; try { data = JSON.parse($('#imp-text').value); } catch (err) { toast(L('المحتوى ليس نسخة صالحة', 'That is not a valid backup')); return; }
     let n = 0;
-    for (const c of ['habits', 'challenges', 'journal', 'tasks', 'links', 'folders']) for (const o of Array.isArray(data[c]) ? data[c] : []) if (o && typeof o === 'object' && typeof o.id === 'string') { St.put(c, o); n++; }
+    for (const c of ['habits', 'challenges', 'journal', 'tasks', 'links', 'folders', 'programs']) for (const o of Array.isArray(data[c]) ? data[c] : []) if (o && typeof o === 'object' && typeof o.id === 'string') { St.put(c, o); n++; }
     if (data.settings && typeof data.settings === 'object') setPrefs({ name: String(data.settings.name || prefs().name || ''), lang: data.settings.lang === 'en' ? 'en' : prefs().lang || I.lang, hard: data.settings.hard || prefs().hard || {} });
     closeScreen(); render(true); toast(L(`استُورد ${n} عنصراً`, `Imported ${n} items`));
   }
@@ -1334,6 +1536,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'jq') { ui.jq = t.value; render(); }
   else if (t.id === 'lq') { ui.lq = t.value; render(true); }
+  else if (t.name === 'pkind' && ui.screen?.type === 'pform' && !ui.screen.arg) { const n = $('#pg-name').value; ui.screen.extra = { kind: t.value }; drawScreen(false); $('#pg-name').value = n; }
   else if (t.id === 'l-url') lUrlInput(false);
   else if (t.name === 'ltype') { ui.lTypeTouched = true; lPreview(); }
   else if (t.id === 'jt-text') jCount('jt');
@@ -1454,7 +1657,7 @@ function loadDemoTasks() {
 
 function backup() {
   const p = { ...prefs() }; delete p.pinHash;
-  return JSON.stringify({ app: 'HabitBloom', version: 3, exported: new Date().toISOString(), habits: Object.values(S.habits), challenges: Object.values(S.challenges), journal: Object.values(S.journal), tasks: Object.values(S.tasks || {}), links: Object.values(S.links || {}), folders: Object.values(S.folders || {}), settings: p }, null, 2);
+  return JSON.stringify({ app: 'HabitBloom', version: 3, exported: new Date().toISOString(), habits: Object.values(S.habits), challenges: Object.values(S.challenges), journal: Object.values(S.journal), tasks: Object.values(S.tasks || {}), links: Object.values(S.links || {}), folders: Object.values(S.folders || {}), programs: Object.values(S.programs || {}), settings: p }, null, 2);
 }
 async function exportData() {
   const data = backup();
@@ -1553,7 +1756,7 @@ function applyVals(o) {
   const f = document.querySelector('[name=hfreq]:checked'); if (f) $('#h-days').classList.toggle('off', f.value !== 'custom');
   jCount('jt'); jCount('jw'); updEnd();
 }
-hot?.snapshot?.(() => ({ route: ui.route, screen: ui.screen, form: formVals(), onb: ui.onb, ctab: ui.ctab, itab: ui.itab, range: ui.range, ttab: ui.ttab, lf: ui.lf }));
+hot?.snapshot?.(() => ({ route: ui.route, screen: ui.screen, form: formVals(), onb: ui.onb, ctab: ui.ctab, itab: ui.itab, range: ui.range, ttab: ui.ttab, lf: ui.lf, pid: ui.pid }));
 
 async function start(d) {
   d = d || {};
@@ -1563,7 +1766,7 @@ async function start(d) {
   ready = true;
   I.set(prefs().lang || 'ar');
   Voice.init();
-  Object.assign(ui, { ctab: d.ctab || 'active', itab: d.itab || 'overview', range: d.range || 'month', ttab: d.ttab || 'today', lf: d.lf || '' });
+  Object.assign(ui, { ctab: d.ctab || 'active', itab: d.itab || 'overview', range: d.range || 'month', ttab: d.ttab || 'today', lf: d.lf || '', pid: d.pid || null });
   const h = location.hash.slice(1); ui.route = ROUTES.includes(h) ? h : 'today';
   let shared = null;
   try { const q = new URLSearchParams(location.search); const raw = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' '); if (raw) { shared = { raw, title: q.get('title') && !/^https?:/i.test(q.get('title')) ? q.get('title') : '' }; history.replaceState(null, '', location.pathname + '#library'); ui.route = 'library'; } } catch (e) {}

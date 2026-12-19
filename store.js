@@ -1,8 +1,8 @@
 /* HabitBloom — storage. Saves to the person's private space in the artifact database
    (data/users/<id>/lists/<collection>/<doc>) and falls back to this browser's storage. */
 window.HBStore = (() => {
-  const COLS = ['habits', 'challenges', 'journal', 'tasks', 'links', 'folders', 'settings'];
-  const S = { habits: {}, challenges: {}, journal: {}, tasks: {}, links: {}, folders: {}, settings: {} };
+  const COLS = ['habits', 'challenges', 'journal', 'tasks', 'links', 'folders', 'programs', 'settings'];
+  const S = { habits: {}, challenges: {}, journal: {}, tasks: {}, links: {}, folders: {}, programs: {}, settings: {} };
   let api = null, onChange = () => {}, mode = 'loading';
 
   function local() {

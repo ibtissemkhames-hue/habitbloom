@@ -49,6 +49,17 @@
       ]
     },
     {
+      "name": "برامجي الأسبوعية",
+      "short_name": "برامجي",
+      "url": "./#programs",
+      "icons": [
+        {
+          "src": "img/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "اكتب يومياتك",
       "short_name": "اليوميات",
       "url": "./#journal",
