@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HabitBloom</title>
+<meta name="theme-color" content="#1E474D">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&family=Fraunces:opsz,wght@9..144,600&family=Caveat:wght@500;600&family=Dancing+Script:wght@600&family=Aref+Ruqaa:wght@400;700&family=Marhey:wght@400;500&display=swap" rel="stylesheet">
+<meta name="description" content="HabitBloom: عاداتك وتحدياتك ويومياتك في مكان واحد. Small steps. Big changes.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icon-192.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HabitBloom">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="splash" id="splash">
+ <div>
+  <img src="img/logo.webp" alt="">
+  <b class="brand">HabitBloom</b>
+  <span dir="ltr">Small steps. Big changes.</span>
+ </div>
+</div>
+
+<img class="decor" src="img/leaves.webp" alt="" style="top:0;left:0;width:170px">
+<img class="decor" src="img/flowers-c2.webp" alt="" style="bottom:0;right:20px;width:90px">
+<img class="decor" src="img/flower-l.webp" alt="" style="bottom:10px;left:30px;width:110px">
+
+<div class="app" id="app">
+ <main class="view" id="view"><p class="muted" style="text-align:center;padding:60px 0">…</p></main>
+ <nav class="tabs" aria-label="Main"><div class="in" id="tabs"></div></nav>
+</div>
+
+<div id="screen-root"></div>
+<div id="onb-root"></div>
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<div class="confetti" id="confetti" aria-hidden="true"></div>
+
+<script src="icons.js"></script>
+<script src="i18n.js"></script>
+<script src="logic.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+<script>
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+navigator.storage?.persist?.().catch(() => {});
+</script>
+</body>
+</html>
