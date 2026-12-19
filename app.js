@@ -453,7 +453,7 @@ function openLinkForm(raw, title) {
 }
 
 /* ================= PROGRAMS (weekly plans: sport, cooking, study…) ================= */
-const PICONS = ['dumbbell', 'shoe', 'bike', 'lotus', 'water', 'apple', 'coffee', 'book', 'brain', 'quran', 'pen', 'sprout', 'target', 'star', 'heart', 'sun'];
+const PICONS = ['dumbbell', 'shoe', 'mat', 'rope', 'bike', 'lotus', 'water', 'pot', 'salad', 'soup', 'chef', 'apple', 'coffee', 'book', 'cap', 'laptop', 'brain', 'quran', 'pen', 'sprout', 'target', 'star', 'heart', 'sun'];
 const PKINDS = () => ({
   sport: { n: L('رياضة', 'Workout'), icon: 'dumbbell', color: '#F5C6A5', item: L('تمرين', 'Exercise'), ph: L('مثلاً: مشي سريع 30 دقيقة', 'e.g. Brisk walk, 30 min') },
   cook: { n: L('طبخ', 'Cooking'), icon: 'apple', color: '#B8D8C5', item: L('طبق', 'Dish'), ph: L('مثلاً: طاجين دجاج بالزيتون', 'e.g. Chicken and olive tagine') },
@@ -482,7 +482,7 @@ function todayProgItems() {
   progs().filter(p => p.active).forEach(p => itemsOn(p, t.getDay()).slice().sort((a, b) => mealOrder(a) - mealOrder(b) || (a.time || '').localeCompare(b.time || '')).forEach(it => out.push({ p, it, k, done: !!p.done[k]?.[it.id] })));
   return out;
 }
-const PART = { hero: 'ic/shoe', new: 'ic/target', shop: 'ic/apple', plan: 'ic/lotus', sport: 'ic/dumbbell', cook: 'cupcake', study: 'books', other: 'ic/star' };
+const PART = { hero: 'p/hero', new: 'p/new', shop: 'p/shop', plan: 'p/plan', cal: 'p/calendar', sport: 'p/sport', cook: 'p/cook', study: 'p/study', other: 'p/other' };
 const pArt = (k, cls = '') => `<img class="part ${cls}" src="img/${PART[k] || PART.other}.webp" alt="">`;
 const PQUOTE = () => ({
   sport: L('أنت أقرب لنسخة أكثر صحة ونشاطاً', 'You are closer to a healthier, more active you'),
@@ -490,12 +490,12 @@ const PQUOTE = () => ({
   study: L('كل صفحة تقرّبك من هدفك', 'Every page brings you closer to your goal'),
   other: L('خطوة صغيرة كل يوم تصنع الفرق', 'A small step each day makes the difference')
 });
-const ITEM_RULES = [[/مشي|ركض|جري|walk|run|jog/, 'shoe'], [/يوغا|تمدد|تأمل|استرخاء|yoga|stretch|relax|meditat/, 'lotus'], [/دراج|bike|cycl/, 'bike'], [/سباح|swim/, 'water'], [/ماء|water|عصير|juice/, 'water'], [/تمرين|تمارين|سكوات|ضغط|بطن|أوزان|رياضة|workout|exercise|squat|push|core|gym|weights/, 'dumbbell'], [/قهوة|شاي|فطور|coffee|tea|breakfast/, 'coffee'], [/قرآن|حفظ سورة|quran/, 'quran'], [/امتحان|حفظ|exam|memor/, 'brain'], [/كتابة|تلخيص|ملخص|write|summar|notes/, 'pen'], [/درس|مراجعة|قراءة|كتاب|فصل|study|lesson|review|read|book|chapter/, 'book'], [/نوم|sleep/, 'moon']];
+const ITEM_RULES = [[/حبل|نط|rope|skipping/, 'rope'], [/مشي|ركض|جري|walk|run|jog/, 'shoe'], [/يوغا|تمدد|بلانك|بطن|yoga|stretch|pilates|plank|core/, 'mat'], [/تأمل|استرخاء|relax|meditat/, 'lotus'], [/سلطة|salad/, 'salad'], [/شوربة|حريرة|حساء|soup|harira/, 'soup'], [/طاجين|كسكس|طبخ|مرق|tagine|couscous|stew|cook/, 'pot'], [/وصفة|حلوى|حلويات|كعك|recipe|bake|cake/, 'chef'], [/امتحان|تخرج|exam|graduat/, 'cap'], [/حاسوب|كمبيوتر|برمجة|دورة|أونلاين|laptop|computer|coding|course|online/, 'laptop'], [/دراج|bike|cycl/, 'bike'], [/سباح|swim/, 'water'], [/ماء|water|عصير|juice/, 'water'], [/تمرين|تمارين|سكوات|ضغط|بطن|أوزان|رياضة|workout|exercise|squat|push|core|gym|weights/, 'dumbbell'], [/قهوة|شاي|فطور|coffee|tea|breakfast/, 'coffee'], [/قرآن|حفظ سورة|quran/, 'quran'], [/حفظ|memor/, 'brain'], [/كتابة|تلخيص|ملخص|write|summar|notes/, 'pen'], [/درس|مراجعة|قراءة|كتاب|فصل|study|lesson|review|read|book|chapter/, 'book'], [/نوم|sleep/, 'moon']];
 function itemIc(p, it) {
   if (it.ic) return it.ic;
   const t = `${it.t} ${it.note || ''}`.toLowerCase();
   for (const [r, i] of ITEM_RULES) if (r.test(t)) return i;
-  return p.kind === 'cook' ? (it.slot === 'b' ? 'coffee' : 'apple') : (PKINDS()[p.kind] || PKINDS().other).icon;
+  return p.kind === 'cook' ? (it.slot === 'b' ? 'coffee' : it.slot === 's' ? 'apple' : 'pot') : (PKINDS()[p.kind] || PKINDS().other).icon;
 }
 const partOf = h => { const n = +String(h || '').slice(0, 2); return !String(h || '') ? '' : n < 12 ? L('صباحاً', 'Morning') : n < 17 ? L('بعد الظهر', 'Afternoon') : L('مساءً', 'Evening'); };
 const pDesc = p => p.desc || [...new Set(Object.values(p.days).flat().map(x => x.t))].slice(0, 2).join(' + ') || (PKINDS()[p.kind] || PKINDS().other).n;
@@ -509,7 +509,7 @@ function pItemRow(p, it, k, o = {}) {
 }
 function planCard() {
   const ps = progs(), items = todayProgItems(), act = ps.filter(p => p.active);
-  if (!ps.length) return `<div class="card plancard"><div class="pch">${pArt('plan', 'pcart')}<div><h2>${L('برنامج اليوم', "Today's plan")} ${emo('✨')}</h2><p class="small">${L('خطّط لأسبوعك: رياضة، طبخ، أو دراسة، وتابع ما أنجزته كل يوم.', 'Plan your week: workouts, cooking or study, and tick what you do each day.')}</p></div></div>
+  if (!ps.length) return `<div class="card plancard"><div class="pch">${pArt('cal', 'pcart')}<div><h2>${L('برنامج اليوم', "Today's plan")} ${emo('✨')}</h2><p class="small">${L('خطّط لأسبوعك: رياضة، طبخ، أو دراسة، وتابع ما أنجزته كل يوم.', 'Plan your week: workouts, cooking or study, and tick what you do each day.')}</p></div></div>
     <div class="pkinds sm">${['sport', 'cook', 'study'].map(k => `<button data-act="padd" data-kind="${k}" style="--fc:${PKINDS()[k].color}">${pArt(k, 'pk')}<span>${esc(PKINDS()[k].n)}</span></button>`).join('')}</div></div>`;
   const names = [...new Set(items.map(x => x.p.name))];
   const d = items.filter(x => x.done).length, first = items[0]?.p || act[0] || ps[0];
@@ -533,7 +533,7 @@ function vPrograms() {
      <span class="ptoday">${today.length ? L(`اليوم ${td}/${today.length}`, `Today ${td}/${today.length}`) : L('اليوم راحة', 'Rest today')}</span></span>${chev()}</button>`;
   }).join('');
   const empty = all.length ? (ps.length ? '' : `<div class="card empty slim"><p>${L('لا برامج من هذا النوع بعد.', 'No plans of this kind yet.')}</p></div>`)
-    : `<div class="card empty slim"><p>${L('أنشئ برنامجاً أسبوعياً: ماذا تتمرّن كل يوم، ماذا تطبخ، أو ماذا تراجع. يتكرر كل أسبوع وتضع علامة على ما أنجزته.', 'Make a weekly plan: what to train, cook or study each day. It repeats every week and you tick what you did.')}</p></div>`;
+    : `<div class="card empty slim">${pArt('cal', 'pempty')}<p>${L('أنشئ برنامجاً أسبوعياً: ماذا تتمرّن كل يوم، ماذا تطبخ، أو ماذا تراجع. يتكرر كل أسبوع وتضع علامة على ما أنجزته.', 'Make a weekly plan: what to train, cook or study each day. It repeats every week and you tick what you did.')}</p></div>`;
   return head + pills + `<div class="plist2">${cards}</div>` + empty + `<button class="btn peach block" data-act="padd">${ic('plus', 'sm')}${L('إنشاء برنامج جديد', 'Create a new plan')}</button>` + localNote();
 }
 function vProgram(p) {

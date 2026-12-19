@@ -1,5 +1,5 @@
 /* HabitBloom service worker: keeps the app working offline. Bump VERSION after changing any file. */
-const VERSION = 'hb-v5';
+const VERSION = 'hb-v6';
 const SHELL = [
   './',
   './app.css',
@@ -12,6 +12,23 @@ const SHELL = [
   './img/flower-l.webp',
   './img/flowers-c1.webp',
   './img/flowers-c2.webp',
+  './img/ic/mat.webp',
+  './img/ic/rope.webp',
+  './img/ic/salad.webp',
+  './img/ic/soup.webp',
+  './img/ic/pot.webp',
+  './img/ic/chef.webp',
+  './img/ic/cap.webp',
+  './img/ic/laptop.webp',
+  './img/p/calendar.webp',
+  './img/p/cook.webp',
+  './img/p/hero.webp',
+  './img/p/new.webp',
+  './img/p/other.webp',
+  './img/p/plan.webp',
+  './img/p/shop.webp',
+  './img/p/sport.webp',
+  './img/p/study.webp',
   './img/ic/apple.webp',
   './img/ic/beads.webp',
   './img/ic/bed.webp',
