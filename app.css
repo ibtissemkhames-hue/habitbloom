@@ -873,3 +873,13 @@ a.sc{color:inherit;text-decoration:none}
 textarea.whybox{min-height:120px;resize:vertical;line-height:1.7;font-size:16px;width:100%}
 .cban>span>span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .dhead p{white-space:pre-line}
+/* shopping list as its own to-do */
+.shopadd{grid-template-columns:minmax(0,1fr) 0 46px}
+.shint{margin:-4px 8px 0}
+.slist{display:grid}
+.srow2{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;min-height:48px;border-bottom:1px solid #F3E8E4;padding:2px 0}
+.srow2:last-child{border-bottom:0}
+.srow2>span{font-weight:600;overflow-wrap:anywhere}
+.srow2.on>span{text-decoration:line-through;color:#8a9a95;font-weight:500}
+.srow2 .tchk.on{background:#3E9B78;border-color:#3E9B78}
+.srow2 .ibtn.sm{width:36px;height:36px;color:#B9AAA5}

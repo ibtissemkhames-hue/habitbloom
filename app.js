@@ -503,7 +503,7 @@ const pDesc = p => p.desc || [...new Set(Object.values(p.days).flat().map(x => x
 const pBadge = p => `<span class="pbadge ${p.active ? '' : 'off'}">${p.active ? L('نشط', 'Active') : L('متوقف', 'Paused')}</span>`;
 function pItemRow(p, it, k, o = {}) {
   const done = !!p.done[k]?.[it.id], fut = k > H.tk(), m = p.kind === 'cook' && it.slot && MEALS()[it.slot];
-  const sub = [m, it.time ? `${partOf(it.time)} · ${it.time}` : '', it.note ? it.note.split('\n')[0].slice(0, 60) : ''].filter(Boolean).join(' · ');
+  const sub = (p.kind === 'cook' ? [m] : [m, it.time ? `${partOf(it.time)} · ${it.time}` : '', it.note ? it.note.split('\n')[0].slice(0, 60) : '']).filter(Boolean).join(' · ');
   return `<div class="pit ${done ? 'done' : ''} ${o.home ? 'h' : ''}">${o.home ? '' : `<span class="pth" style="--fc:${esc(p.color)}">${pIc(itemIc(p, it))}</span>`}
    <button class="pbody" data-act="${o.home ? 'pgo' : 'piedit'}" data-id="${esc(p.id)}" data-it="${esc(it.id)}" data-wd="${o.wd ?? ''}"><b>${esc(it.t)}</b>${sub ? `<span class="tsub">${o.home && progs().filter(x => x.active).length > 1 ? esc(p.name) + ' · ' : ''}${esc(sub)}</span>` : o.home && progs().filter(x => x.active).length > 1 ? `<span class="tsub">${esc(p.name)}</span>` : ''}</button>
    <button class="tchk ${done ? 'on' : ''}" data-act="pchk" data-id="${esc(p.id)}" data-it="${esc(it.id)}" data-k="${k}" aria-pressed="${done}" aria-label="${esc(it.t)}" ${fut ? 'aria-disabled="true"' : ''}>${done ? ic('check') : ''}</button></div>`;
@@ -556,7 +556,7 @@ function vProgram(p) {
   <div class="sect lsect"><h2>${L('تفاصيل البرنامج', 'Plan details')}</h2><span class="small muted">${esc(I.wd(sel.wd, 'long'))} · ${esc(I.short(sel.d))}</span></div>
   ${list}
   <button class="btn pink block" data-act="piadd" data-id="${esc(p.id)}" data-wd="${sel.wd}">${ic('plus', 'sm')}${L('إضافة بند', 'Add an item')}</button>
-  ${p.kind === 'cook' ? `<button class="btn mint block" data-act="pshop" data-id="${esc(p.id)}">${ic('list-checks', 'sm')}${L('قائمة المشتريات', 'Shopping list')} (${shopList(p).length})</button>` : ''}${localNote()}`;
+  ${p.kind === 'cook' ? `<button class="btn mint block" data-act="pshop" data-id="${esc(p.id)}">${ic('list-checks', 'sm')}${L('قائمة المشتريات', 'Shopping list')}${shopItems(p).length ? ` (${L(`${shopLeft(p)} متبقية`, `${shopLeft(p)} left`)})` : ''}</button>` : ''}${localNote()}`;
 }
 /* screens */
 function sPForm(id, extra) {
@@ -578,22 +578,24 @@ function sPItem(pid, extra) {
   const v = it || { t: '', note: '', time: '', slot: p.kind === 'cook' ? 'l' : '', ing: '', ic: '' };
   return sbar(it ? L(`تعديل · ${I.wd(wd, 'long')}`, `Edit · ${I.wd(wd, 'long')}`) : L(`أضف إلى ${esc(p.name)}`, `Add to ${esc(p.name)}`)) + `<form class="form" id="piform" data-id="${esc(p.id)}" data-wd="${wd}" data-it="${it ? esc(it.id) : ''}" novalidate>
   <label class="field"><span>${esc(kd.item)} <em class="req">*</em></span><input type="text" id="pi-t" maxlength="100" value="${esc(v.t)}" placeholder="${esc(kd.ph)}"></label>
-  <div class="field"><span>${L('الصورة', 'Picture')}</span><div class="opts icopt"><label><input type="radio" name="piic" value="" ${!v.ic ? 'checked' : ''} aria-label="${L('تلقائي', 'Automatic')}"><span class="emo auto">${L('تلقائي', 'Auto')}</span></label>${PICONS.map(n => `<label><input type="radio" name="piic" value="${n}" ${v.ic === n ? 'checked' : ''} aria-label="${n}"><span class="emo">${pIc(n)}</span></label>`).join('')}</div></div>
+  ${p.kind === 'cook' ? '' : `<div class="field"><span>${L('الصورة', 'Picture')}</span><div class="opts icopt"><label><input type="radio" name="piic" value="" ${!v.ic ? 'checked' : ''} aria-label="${L('تلقائي', 'Automatic')}"><span class="emo auto">${L('تلقائي', 'Auto')}</span></label>${PICONS.map(n => `<label><input type="radio" name="piic" value="${n}" ${v.ic === n ? 'checked' : ''} aria-label="${n}"><span class="emo">${pIc(n)}</span></label>`).join('')}</div></div>`}
   ${p.kind === 'cook' ? `<div class="field"><span>${L('الوجبة', 'Meal')}</span><div class="pills">${Object.entries(MEALS()).map(([k, n]) => `<label><input type="radio" name="pislot" value="${k}" ${v.slot === k ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div></div>` : ''}
-  <label class="field"><span>${p.kind === 'sport' ? L('التفاصيل', 'Details') : p.kind === 'cook' ? L('ملاحظة أو طريقة', 'Note or recipe') : L('ملاحظة', 'Note')} <small class="muted">${L('(اختياري)', '(optional)')}</small></span><textarea id="pi-note" maxlength="800" style="min-height:70px" placeholder="${esc(p.kind === 'sport' ? L('مثلاً: 15 تكرار × 3', 'e.g. 3 × 15 reps') : '')}">${esc(v.note)}</textarea></label>
-  ${p.kind === 'cook' ? `<label class="field"><span>${L('المكوّنات', 'Ingredients')} <small class="muted">${L('(سطر لكل مكوّن، تدخل في قائمة المشتريات)', '(one per line; they go into the shopping list)')}</small></span><textarea id="pi-ing" maxlength="800" style="min-height:80px" placeholder="${L('دجاج\nزيتون\nليمون مصيّر', 'Chicken\nOlives\nPreserved lemon')}">${esc(v.ing)}</textarea></label>` : ''}
-  <label class="field"><span>${L('الوقت', 'Time')} <small class="muted">${L('(اختياري، يظهر في التذكيرات)', '(optional, shows in reminders)')}</small></span><input type="time" id="pi-time" value="${esc(v.time)}"></label>
+  ${p.kind === 'cook' ? '' : `<label class="field"><span>${p.kind === 'sport' ? L('التفاصيل', 'Details') : L('ملاحظة', 'Note')} <small class="muted">${L('(اختياري)', '(optional)')}</small></span><textarea id="pi-note" maxlength="800" style="min-height:70px" placeholder="${esc(p.kind === 'sport' ? L('مثلاً: 15 تكرار × 3', 'e.g. 3 × 15 reps') : '')}">${esc(v.note)}</textarea></label>
+  <label class="field"><span>${L('الوقت', 'Time')} <small class="muted">${L('(اختياري، يظهر في التذكيرات)', '(optional, shows in reminders)')}</small></span><input type="time" id="pi-time" value="${esc(v.time)}"></label>`}
   ${it ? '' : `<div class="field"><span>${L('أضفه إلى هذه الأيام', 'Add it to these days')}</span><div class="days7">${I.weekOrder().map(i => `<label><span>${esc(I.wd(i))}</span><input type="checkbox" name="piday" value="${i}" ${i === wd ? 'checked' : ''}><span class="c">${ic('check')}</span></label>`).join('')}</div></div>`}
   <button class="btn" type="submit">${ic('check', 'sm')}${it ? L('حفظ', 'Save') : L('أضف', 'Add')}</button>
   ${it ? `<button type="button" class="btn danger" data-act="pidel" data-id="${esc(p.id)}" data-wd="${wd}" data-it="${esc(it.id)}">${ic('trash2', 'sm')}${L('احذفه من هذا اليوم', 'Remove from this day')}</button>` : ''}</form>`;
 }
 function sPShop(pid) {
   const p = getP(pid); if (!p) return null;
-  const l = shopList(p), got = l.filter(x => p.shop[x.toLowerCase()]).length;
-  return sbar(L('قائمة المشتريات', 'Shopping list'), `<span class="ibtn">${ic('list-checks')}</span>`) + `<p class="ptag">${L('مستلزمات وصفات الأسبوع', "This week's recipe essentials")} · ${esc(p.name)}</p>${pArt('shop', 'pshopart')}
-  ${l.length ? `<div class="card shopc"><div class="pbar"><span class="prog g"><i style="width:${got / l.length * 100}%"></i></span><b>${got} / ${l.length}</b></div><div class="sublist shop">${l.map(x => { const on = !!p.shop[x.toLowerCase()]; return `<button class="${on ? 'on' : ''}" data-act="pshoptick" data-id="${esc(p.id)}" data-v="${esc(x.toLowerCase())}" aria-pressed="${on}"><span>${esc(x)}</span><span class="tchk ${on ? 'on' : ''}">${on ? ic('check') : ''}</span></button>`; }).join('')}</div></div>
-  <div class="two"><button class="btn mint" data-act="pshopcopy" data-id="${esc(p.id)}">${ic('copy', 'sm')}${L('نسخ القائمة', 'Copy list')}</button><button class="btn pink" data-act="pshopreset" data-id="${esc(p.id)}">${ic('undo2', 'sm')}${L('إعادة تعيين', 'Reset')}</button></div>`
-    : `<div class="card empty slim"><p>${L('أضف المكوّنات في أطباقك لتظهر هنا.', 'Add ingredients to your dishes and they show up here.')}</p></div>`}`;
+  const l = shopItems(p), got = l.filter(x => x.done).length;
+  const rows = [...l.filter(x => !x.done), ...l.filter(x => x.done)].map(x => `<div class="srow2 ${x.done ? 'on' : ''}"><button class="tchk ${x.done ? 'on' : ''}" data-act="pshoptick" data-id="${esc(p.id)}" data-v="${esc(x.id)}" aria-pressed="${x.done}" aria-label="${esc(x.t)}">${x.done ? ic('check') : ''}</button><span>${esc(x.t)}</span><button class="ibtn sm" data-act="pshopdel" data-id="${esc(p.id)}" data-v="${esc(x.id)}" aria-label="${L('حذف', 'Delete')} ${esc(x.t)}">${ic('x')}</button></div>`).join('');
+  return sbar(L('قائمة المشتريات', 'Shopping list'), `<span class="ibtn">${ic('list-checks')}</span>`) + `<p class="ptag">${esc(p.name)}</p>${pArt('shop', 'pshopart')}
+  <form class="qadd shopadd" id="psform" data-id="${esc(p.id)}" autocomplete="off"><input type="text" id="ps-t" maxlength="200" placeholder="${L('أضف ما تحتاج شراءه…', 'Add something to buy…')}" aria-label="${L('غرض جديد', 'New item')}"><span></span><button type="submit" class="qsend" aria-label="${L('أضف', 'Add')}">${ic('plus')}</button></form>
+  <p class="small muted shint">${L('يمكنك كتابة عدة أغراض دفعة واحدة، تفصل بينها فاصلة.', 'You can add several at once, separated by commas.')}</p>
+  ${l.length ? `<div class="card shopc"><div class="pbar"><span class="prog g"><i style="width:${got / l.length * 100}%"></i></span><b>${got} / ${l.length}</b></div><div class="slist">${rows}</div></div>
+  <div class="two"><button class="btn mint" data-act="pshopcopy" data-id="${esc(p.id)}">${ic('copy', 'sm')}${L('نسخ القائمة', 'Copy list')}</button><button class="btn pink" data-act="pshopclear" data-id="${esc(p.id)}" ${got ? '' : 'disabled'}>${ic('trash2', 'sm')}${L('امسح المُشترى', 'Clear bought')}</button></div>`
+    : `<div class="card empty slim"><p>${L('قائمتك فارغة. اكتب أول غرض في الخانة أعلاه.', 'Your list is empty. Type your first item above.')}</p></div>`}`;
 }
 function sPSet(pid) {
   const p = getP(pid); if (!p) return null;
@@ -613,6 +615,13 @@ function sPWin(pid, extra) {
    <div style="display:grid;gap:12px;width:min(320px,100%);margin-top:8px"><button class="btn line" data-act="pshare" data-id="${esc(p.id)}">${ic('send', 'sm')}${L('مشاركة الإنجاز', 'Share my progress')}</button><button class="btn soft" data-act="close">${L('متابعة', 'Continue')}</button></div>
    ${art('flowers-c1', 'side l')}${art('flowers-c2', 'side r')}</div><div style="height:40px"></div>`;
 }
+/* shopping list: its own to-do list per cooking plan (p.list), not tied to days */
+function shopItems(p) {
+  if (Array.isArray(p.list)) return p.list;
+  return shopList(p).map((t, i) => ({ id: 'm' + i, t, done: !!p.shop?.[t.toLowerCase()] }));
+}
+const shopLeft = p => shopItems(p).filter(x => !x.done).length;
+function shopSave(p, list) { p.list = list; p.shop = {}; save('programs', p); }
 function shopList(p) {
   const seen = new Map();
   Object.values(p.days).flat().forEach(it => String(it.ing || '').split(/\n|،|,|؛|;/).map(x => x.trim()).filter(Boolean).forEach(x => { const k = x.toLowerCase(); if (!seen.has(k)) seen.set(k, x); }));
@@ -650,7 +659,7 @@ function progTemplate(kind) {
       [3, 'l', 'Roast chicken and vegetables', 'Chicken\nPotatoes\nCarrots\nPeppers'], [3, 'd', 'Vegetable pasta', 'Pasta\nTomatoes\nCourgettes'],
       [4, 'l', 'Meatballs in tomato sauce', 'Minced meat\nTomatoes\nOnion\nParsley'], [4, 'd', 'A healthy sandwich', 'Bread\nCheese\nLettuce'],
       [5, 'l', 'Vegetable couscous', 'Couscous\nCarrots\nTurnips\nCourgettes\nChickpeas'], [5, 'd', 'Light: fruit and yoghurt', 'Fruit\nYoghurt']];
-    D.forEach(([wd, slot, t, ing]) => days[wd].push(it(t, '', { slot, ing })));
+    D.forEach(([wd, slot, t]) => days[wd].push(it(t, '', { slot })));
   }
   return days;
 }
@@ -1291,7 +1300,7 @@ const ACT = {
   pk: d => { ui.pk = d.v; render(true); },
   pset: d => openScreen('pset', d.id),
   ptoggle: d => { const p = getP(d.id); p.active = !p.active; save('programs', p); toast(p.active ? L('عاد البرنامج إلى رئيسيتك', 'The plan is back on Home') : L('أُوقف البرنامج مؤقتاً. سجلّه محفوظ.', 'Plan paused. Its history is kept.')); },
-  pdup: d => { const p = getP(d.id); const days = {}; for (let i = 0; i < 7; i++) days[i] = p.days[i].map(x => ({ ...x, id: uid() })); const o = { ...p, id: uid(), name: L(`${p.name} (نسخة)`, `${p.name} (copy)`), days, done: {}, shop: {}, cheer: '', active: true, order: progs().length, created: Date.now() }; St.put('programs', o); closeScreen(); ui.pid = o.id; ui.pday = null; render(true); scrollTo(0, 0); toast(L('أُنشئت نسخة من البرنامج', 'Plan duplicated')); },
+  pdup: d => { const p = getP(d.id); const days = {}; for (let i = 0; i < 7; i++) days[i] = p.days[i].map(x => ({ ...x, id: uid() })); const o = { ...p, id: uid(), name: L(`${p.name} (نسخة)`, `${p.name} (copy)`), days, done: {}, shop: {}, list: shopItems(p).map(x => ({ ...x, id: uid(), done: false })), cheer: '', active: true, order: progs().length, created: Date.now() }; St.put('programs', o); closeScreen(); ui.pid = o.id; ui.pday = null; render(true); scrollTo(0, 0); toast(L('أُنشئت نسخة من البرنامج', 'Plan duplicated')); },
   pshare: d => { const p = getP(d.id), w = weekProg(p), t = L(`أنجزت ${pct(w.p)} من «${p.name}» هذا الأسبوع مع HabitBloom 🌸`, `I've done ${pct(w.p)} of "${p.name}" this week with HabitBloom 🌸`); if (!window.claude && navigator.share) navigator.share({ text: t }).catch(() => {}); else copyText(t, L('نُسخ النص، الصقه حيث تشاء', 'Copied, paste it anywhere')); },
   pback: () => { ui.pid = null; render(true); scrollTo(0, 0); },
   padd: d => openScreen('pform', null, { kind: d.kind || 'sport' }),
@@ -1317,9 +1326,10 @@ const ACT = {
     }
   },
   pshop: d => openScreen('pshop', d.id),
-  pshoptick: d => { const p = getP(d.id); p.shop = { ...p.shop }; if (p.shop[d.v]) delete p.shop[d.v]; else p.shop[d.v] = 1; save('programs', p); },
-  pshopcopy: d => { const p = getP(d.id); copyText(`${p.name}\n` + shopList(p).map(x => (p.shop[x.toLowerCase()] ? '✓ ' : '• ') + x).join('\n'), L('نُسخت قائمة المشتريات', 'Shopping list copied')); },
-  pshopreset: d => { const p = getP(d.id); p.shop = {}; save('programs', p); toast(L('مُسحت العلامات', 'Ticks cleared')); },
+  pshoptick: d => { const p = getP(d.id); shopSave(p, shopItems(p).map(x => x.id === d.v ? { ...x, done: !x.done } : x)); },
+  pshopdel: d => { const p = getP(d.id); shopSave(p, shopItems(p).filter(x => x.id !== d.v)); },
+  pshopclear: d => { const p = getP(d.id), l = shopItems(p), n = l.filter(x => x.done).length; if (!n) return; shopSave(p, l.filter(x => !x.done)); toast(L(`حُذف ${n} من المشتريات`, `${n} bought item(s) removed`)); },
+  pshopcopy: d => { const p = getP(d.id); copyText(`${L('قائمة المشتريات', 'Shopping list')} · ${p.name}\n` + shopItems(p).map(x => (x.done ? '✓ ' : '• ') + x.t).join('\n'), L('نُسخت قائمة المشتريات', 'Shopping list copied')); },
   pcopyday: d => openScreen('pcopy', d.id, { wd: +d.wd }),
   lf: d => { ui.lf = d.v; ui.lq = ''; ui.ls = 'later'; render(true); scrollTo(0, 0); },
   ls: d => { ui.ls = d.v; render(true); },
@@ -1557,14 +1567,19 @@ document.addEventListener('submit', async e => {
     if (old) { St.put('programs', { ...S.programs[old.id], name, desc, color }); closeScreen(); render(true); toast(L('حُفظ البرنامج', 'Plan saved')); return; }
     const kind = document.querySelector('[name=pkind]:checked')?.value || 'other', ex = document.querySelector('[name=pstart]:checked')?.value === 'ex';
     const days = ex ? progTemplate(kind) : PN({}).days;
-    const o = { id: uid(), name, desc, kind, icon: PKINDS()[kind].icon, color, days, done: {}, shop: {}, active: true, order: progs().length, created: Date.now() };
+    const o = { id: uid(), name, desc, kind, icon: PKINDS()[kind].icon, color, days, done: {}, shop: {}, list: [], active: true, order: progs().length, created: Date.now() };
     St.put('programs', o); closeScreen(); ui.pweek = 0; ui.pday = null;
     if (ui.route === 'programs') { ui.pid = o.id; render(true); scrollTo(0, 0); } else { ui.pidNext = o.id; location.hash = 'programs'; }
     toast(ex ? L('أُنشئ البرنامج من مثال. عدّله كما يناسبك.', 'Plan created from an example. Make it yours.') : L('أُنشئ البرنامج. أضف بنود كل يوم.', 'Plan created. Add items to each day.'));
+  } else if (f.id === 'psform') {
+    const p = getP(f.dataset.id), inp = $('#ps-t'); if (!p) return;
+    const ts = inp.value.split(/[,،؛;\n]/).map(x => x.trim()).filter(Boolean); if (!ts.length) { inp.focus(); return; }
+    shopSave(p, [...shopItems(p), ...ts.map(t => ({ id: uid(), t: t.slice(0, 200), done: false }))]);
+    setTimeout(() => $('#ps-t')?.focus(), 50);
   } else if (f.id === 'piform') {
     const t = $('#pi-t').value.trim(); if (!t) { $('#pi-t').focus(); return; }
     const p = getP(f.dataset.id); if (!p) return;
-    const v = { t, note: $('#pi-note').value.trim(), time: $('#pi-time').value, slot: document.querySelector('[name=pislot]:checked')?.value || '', ing: $('#pi-ing')?.value.trim() || '', ic: document.querySelector('[name=piic]:checked')?.value || '' };
+    const v = { t, note: $('#pi-note')?.value.trim() || '', time: $('#pi-time')?.value || '', slot: document.querySelector('[name=pislot]:checked')?.value || '', ing: '', ic: document.querySelector('[name=piic]:checked')?.value || '' };
     if (f.dataset.it) { const wd = +f.dataset.wd; p.days[wd] = p.days[wd].map(x => x.id === f.dataset.it ? { ...x, ...v } : x); }
     else { const ds = [...document.querySelectorAll('[name=piday]:checked')].map(x => +x.value); if (!ds.length) { toast(L('اختر يوماً واحداً على الأقل', 'Pick at least one day')); return; } ds.forEach(wd => p.days[wd] = [...p.days[wd], { id: uid(), ...v }]); }
     St.put('programs', p); closeScreen(); render(true); toast(f.dataset.it ? L('حُفظ', 'Saved') : L('أُضيف', 'Added') + ' ✨');
