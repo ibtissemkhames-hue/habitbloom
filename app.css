@@ -870,3 +870,6 @@ a.sc{color:inherit;text-decoration:none}
 .tback{margin:0 4px 6px;text-decoration:none}
 :root[dir=ltr] .tback .i{transform:scaleX(-1)}
 @media(max-width:400px){.bname span{font-size:14px}.bname span .emo{display:none}.brandrow{gap:6px}}
+textarea.whybox{min-height:120px;resize:vertical;line-height:1.7;font-size:16px;width:100%}
+.cban>span>span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.dhead p{white-space:pre-line}
