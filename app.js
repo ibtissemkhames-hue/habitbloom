@@ -544,22 +544,21 @@ function vProgram(p) {
   const label = ui.pweek === 0 ? L('الأسبوع الحالي', 'This week') : ui.pweek === -1 ? L('الأسبوع الماضي', 'Last week') : ui.pweek === 1 ? L('الأسبوع القادم', 'Next week') : `${I.short(wk[0].d)} – ${I.short(wk[6].d)}`;
   const days = wk.map(o => { const l = itemsOn(p, o.wd), dn = l.filter(it => p.done[o.k]?.[it.id]).length, counted = o.k <= tk && o.k >= ck, full = l.length && dn === l.length && counted;
     return `<button data-act="pday" data-v="${o.wd}" aria-pressed="${o.wd === sel.wd}" class="${o.k === tk ? 'today' : ''}" aria-label="${esc(I.long(o.d))}"><span>${esc(I.wd(o.wd))}</span><i>${l.length ? (counted ? `${dn}/${l.length}` : l.length) : '–'}</i><span class="dc ${full ? 'on' : !l.length ? 'rest' : ''}">${full ? ic('check') : ''}</span></button>`; }).join('');
-  const mode = ui.pview || (p.kind === 'cook' ? 'week' : 'day');
-  const toggle = `<div class="pills pviewt"><button data-act="pview" data-v="week" aria-pressed="${mode === 'week'}">${ic('list', 'sm')}${L('الأسبوع كاملاً', 'Whole week')}</button><button data-act="pview" data-v="day" aria-pressed="${mode === 'day'}">${ic('calendar', 'sm')}${L('يوماً بيوم', 'Day by day')}</button></div>`;
-  if (mode === 'week') {
-    const blocks = wk.map(o => {
-      const l = itemsOn(p, o.wd).slice().sort((a, b) => mealOrder(a) - mealOrder(b) || (a.time || '').localeCompare(b.time || '')), fut = o.k > tk;
-      const rows = l.map(it => { const done = !!p.done[o.k]?.[it.id], m = p.kind === 'cook' && it.slot && MEALS()[it.slot];
-        return `<div class="wrow ${done ? 'done' : ''}">${m ? `<span class="mchip m-${esc(it.slot)}">${esc(m)}</span>` : `<span class="pth sm" style="--fc:${esc(p.color)}">${pIc(itemIc(p, it))}</span>`}<button class="wname" data-act="piedit" data-id="${esc(p.id)}" data-it="${esc(it.id)}" data-wd="${o.wd}">${esc(it.t)}</button><button class="tchk ${done ? 'on' : ''}" data-act="pchk" data-id="${esc(p.id)}" data-it="${esc(it.id)}" data-k="${o.k}" aria-pressed="${done}" aria-label="${esc(it.t)}" ${fut ? 'aria-disabled="true"' : ''}>${done ? ic('check') : ''}</button></div>`; }).join('');
-      return `<div class="card wday ${o.k === tk ? 'today' : ''}"><button class="whead" data-act="pview" data-v="day" data-wd="${o.wd}" aria-label="${L('تعديل', 'Edit')} ${esc(I.wd(o.wd, 'long'))}"><b>${esc(I.wd(o.wd, 'long'))}</b><span class="small muted">${esc(I.short(o.d))}${o.k === tk ? ' · ' + L('اليوم', 'Today') : ''}</span><span class="wedit">${ic('pencil', 'sm')}${L('تعديل', 'Edit')}</span></button>
-       ${rows ? `<div class="wlist">${rows}</div>` : `<button class="wempty" data-act="piadd" data-id="${esc(p.id)}" data-wd="${o.wd}">${ic('plus', 'sm')}${p.kind === 'cook' ? L('لا أطباق بعد، أضف طبقاً', 'No dishes yet, add one') : L('لا شيء بعد، أضف بنداً', 'Nothing yet, add an item')}</button>`}</div>`;
-    }).join('');
+  if (p.kind === 'cook') {
+    const used = new Set(Object.values(p.days).flat().map(it => it.slot || 'l')), want = new Set(p.meals || ['l', 'd']);
+    const cols = ['b', 'l', 's', 'd'].filter(m => want.has(m) || used.has(m));
+    const cell = (o, m) => {
+      const fut = o.k > tk, l = itemsOn(p, o.wd).filter(it => (it.slot || 'l') === m);
+      return `<td>${l.map(it => { const done = !!p.done[o.k]?.[it.id]; return `<div class="dish ${done ? 'done' : ''}"><button class="dchk" data-act="pchk" data-id="${esc(p.id)}" data-it="${esc(it.id)}" data-k="${o.k}" aria-pressed="${done}" aria-label="${esc(it.t)}" ${fut ? 'aria-disabled="true"' : ''}>${done ? ic('check') : ''}</button><button class="dn" data-act="piedit" data-id="${esc(p.id)}" data-it="${esc(it.id)}" data-wd="${o.wd}">${esc(it.t)}</button></div>`; }).join('')}<button class="dadd" data-act="piadd" data-id="${esc(p.id)}" data-wd="${o.wd}" data-slot="${m}" aria-label="${L('أضف طبقاً', 'Add a dish')}: ${esc(I.wd(o.wd, 'long'))} · ${esc(MEALS()[m])}">${ic('plus', 'sm')}</button></td>`;
+    };
+    const table = `<div class="card ptable"><div class="ptscroll"><table><thead><tr><th></th>${cols.map(m => `<th><span class="mchip m-${m}">${esc(MEALS()[m])}</span></th>`).join('')}</tr></thead>
+     <tbody>${wk.map(o => `<tr class="${o.k === tk ? 'today' : ''}"><th scope="row"><b>${esc(I.wd(o.wd))}</b><small>${esc(I.short(o.d))}</small></th>${cols.map(m => cell(o, m)).join('')}</tr>`).join('')}</tbody></table></div>
+     <div class="pcols"><span class="small muted">${L('خانات إضافية:', 'Extra columns:')}</span>${['b', 's'].map(m => `<button data-act="pcol" data-id="${esc(p.id)}" data-v="${m}" aria-pressed="${cols.includes(m)}" ${used.has(m) ? 'disabled title="' + L('فيها أطباق', 'Has dishes') + '"' : ''}>${ic(cols.includes(m) ? 'check' : 'plus', 'sm')}${esc(MEALS()[m])}</button>`).join('')}</div></div>`;
     return bar(esc(p.name), `<button class="ibtn flip" data-act="pback" aria-label="${L('رجوع', 'Back')}">${ic('chevron-left')}</button>`, `<span class="row"><button class="ibtn" data-act="pedit" data-id="${esc(p.id)}" aria-label="${L('تعديل', 'Edit')}">${ic('pencil')}</button><button class="ibtn" data-act="pset" data-id="${esc(p.id)}" aria-label="${L('إعدادات البرنامج', 'Plan settings')}">${ic('settings')}</button></span>`)
-    + `<section class="pbanner" style="--fc:${esc(p.color)}">${pArt(p.kind, 'pb')}<p class="bubble">${esc(PQUOTE()[p.kind] || PQUOTE().other)} ${ic('heart', 'sm')}</p>${p.active ? '' : `<span class="pbadge off">${L('متوقف', 'Paused')}</span>`}</section>
-    <div class="card pwk"><div class="pbig"><b>${w.n ? pct(w.p) : '–'}</b><span class="prog g"><i style="width:${(w.p || 0) * 100}%"></i></span></div><span class="small muted">${w.n ? L(`${w.d} / ${w.n} ${ui.pweek === 0 ? 'هذا الأسبوع' : ''}`, `${w.d} / ${w.n} ${ui.pweek === 0 ? 'this week' : ''}`) : L('لا شيء محسوب بعد', 'Nothing counted yet')}</span>
-     <div class="pweek"><button class="ibtn flip" data-act="pweek" data-d="-1" aria-label="${L('الأسبوع السابق', 'Previous week')}">${ic('chevron-left')}</button><b>${esc(label)}</b><button class="ibtn flip" data-act="pweek" data-d="1" aria-label="${L('الأسبوع التالي', 'Next week')}">${ic('chevron-right')}</button></div>${toggle}</div>
-    <div class="wweek">${blocks}</div>
-    ${p.kind === 'cook' ? `<button class="btn mint block" data-act="pshop" data-id="${esc(p.id)}">${ic('list-checks', 'sm')}${L('قائمة المشتريات', 'Shopping list')}${shopItems(p).length ? ` (${L(`${shopLeft(p)} متبقية`, `${shopLeft(p)} left`)})` : ''}</button>` : ''}${localNote()}`;
+    + `<div class="card pwk"><div class="pbig"><b>${w.n ? pct(w.p) : '–'}</b><span class="prog g"><i style="width:${(w.p || 0) * 100}%"></i></span></div><span class="small muted">${w.n ? L(`${w.d} / ${w.n} ${ui.pweek === 0 ? 'هذا الأسبوع' : ''}`, `${w.d} / ${w.n} ${ui.pweek === 0 ? 'this week' : ''}`) : L('لا شيء محسوب بعد', 'Nothing counted yet')}</span>
+     <div class="pweek"><button class="ibtn flip" data-act="pweek" data-d="-1" aria-label="${L('الأسبوع السابق', 'Previous week')}">${ic('chevron-left')}</button><b>${esc(label)}</b><button class="ibtn flip" data-act="pweek" data-d="1" aria-label="${L('الأسبوع التالي', 'Next week')}">${ic('chevron-right')}</button></div></div>
+    ${table}<p class="small muted ptip2">${L('اضغط + في أي خانة لإضافة طبق، واضغط اسم الطبق لتعديله أو نقله أو حذفه.', 'Tap + in any box to add a dish; tap a dish to edit, move or delete it.')}</p>
+    <button class="btn mint block" data-act="pshop" data-id="${esc(p.id)}">${ic('list-checks', 'sm')}${L('قائمة المشتريات', 'Shopping list')}${shopItems(p).length ? ` (${L(`${shopLeft(p)} متبقية`, `${shopLeft(p)} left`)})` : ''}</button>${localNote()}`;
   }
   let list;
   if (!its.length) list = `<div class="card empty slim">${emo('🌿', 'font-size:30px')}<p>${L('يوم راحة. لا شيء مخطط لهذا اليوم.', 'A rest day. Nothing planned for this day.')}</p></div>`;
@@ -569,7 +568,7 @@ function vProgram(p) {
   + `<section class="pbanner" style="--fc:${esc(p.color)}">${pArt(p.kind, 'pb')}<p class="bubble">${esc(PQUOTE()[p.kind] || PQUOTE().other)} ${ic('heart', 'sm')}</p>${p.active ? '' : `<span class="pbadge off">${L('متوقف', 'Paused')}</span>`}</section>
   <div class="card pwk"><div class="pbig"><b>${w.n ? pct(w.p) : '–'}</b><span class="prog g"><i style="width:${(w.p || 0) * 100}%"></i></span></div><span class="small muted">${w.n ? L(`${w.d} / ${w.n} ${ui.pweek === 0 ? 'هذا الأسبوع' : ''}`, `${w.d} / ${w.n} ${ui.pweek === 0 ? 'this week' : ''}`) : L('لا شيء محسوب بعد', 'Nothing counted yet')}</span>
    <div class="pweek"><button class="ibtn flip" data-act="pweek" data-d="-1" aria-label="${L('الأسبوع السابق', 'Previous week')}">${ic('chevron-left')}</button><b>${esc(label)}</b><button class="ibtn flip" data-act="pweek" data-d="1" aria-label="${L('الأسبوع التالي', 'Next week')}">${ic('chevron-right')}</button></div>
-   ${toggle}<div class="pdays">${days}</div></div>
+   <div class="pdays">${days}</div></div>
   <div class="sect lsect" id="pdaylist"><h2>${L('تفاصيل البرنامج', 'Plan details')}</h2><span class="small muted">${esc(I.wd(sel.wd, 'long'))} · ${esc(I.short(sel.d))}</span></div>
   ${list}
   <button class="btn pink block" data-act="piadd" data-id="${esc(p.id)}" data-wd="${sel.wd}">${ic('plus', 'sm')}${L('إضافة بند', 'Add an item')}</button>
@@ -592,7 +591,7 @@ function sPItem(pid, extra) {
   const p = getP(pid); if (!p) return null;
   const kd = PKINDS()[p.kind] || PKINDS().other, it = extra?.it ? itemsOn(p, extra.wd).find(x => x.id === extra.it) : null, wd = +extra?.wd;
   if (extra?.it && !it) return null;
-  const v = it || { t: '', note: '', time: '', slot: p.kind === 'cook' ? 'l' : '', ing: '', ic: '' };
+  const v = it || { t: '', note: '', time: '', slot: p.kind === 'cook' ? (extra?.slot || 'l') : '', ing: '', ic: '' };
   return sbar(it ? L(`تعديل · ${I.wd(wd, 'long')}`, `Edit · ${I.wd(wd, 'long')}`) : L(`أضف إلى ${esc(p.name)}`, `Add to ${esc(p.name)}`)) + `<form class="form" id="piform" data-id="${esc(p.id)}" data-wd="${wd}" data-it="${it ? esc(it.id) : ''}" novalidate>
   <label class="field"><span>${esc(kd.item)} <em class="req">*</em></span><input type="text" id="pi-t" maxlength="100" value="${esc(v.t)}" placeholder="${esc(kd.ph)}"></label>
   ${p.kind === 'cook' ? '' : `<div class="field"><span>${L('الصورة', 'Picture')}</span><div class="opts icopt"><label><input type="radio" name="piic" value="" ${!v.ic ? 'checked' : ''} aria-label="${L('تلقائي', 'Automatic')}"><span class="emo auto">${L('تلقائي', 'Auto')}</span></label>${PICONS.map(n => `<label><input type="radio" name="piic" value="${n}" ${v.ic === n ? 'checked' : ''} aria-label="${n}"><span class="emo">${pIc(n)}</span></label>`).join('')}</div></div>`}
@@ -1320,13 +1319,14 @@ const ACT = {
   pdup: d => { const p = getP(d.id); const days = {}; for (let i = 0; i < 7; i++) days[i] = p.days[i].map(x => ({ ...x, id: uid() })); const o = { ...p, id: uid(), name: L(`${p.name} (نسخة)`, `${p.name} (copy)`), days, done: {}, shop: {}, list: shopItems(p).map(x => ({ ...x, id: uid(), done: false })), cheer: '', active: true, order: progs().length, created: Date.now() }; St.put('programs', o); closeScreen(); ui.pid = o.id; ui.pday = null; render(true); scrollTo(0, 0); toast(L('أُنشئت نسخة من البرنامج', 'Plan duplicated')); },
   pshare: d => { const p = getP(d.id), w = weekProg(p), t = L(`أنجزت ${pct(w.p)} من «${p.name}» هذا الأسبوع مع HabitBloom 🌸`, `I've done ${pct(w.p)} of "${p.name}" this week with HabitBloom 🌸`); if (!window.claude && navigator.share) navigator.share({ text: t }).catch(() => {}); else copyText(t, L('نُسخ النص، الصقه حيث تشاء', 'Copied, paste it anywhere')); },
   pback: () => { ui.pid = null; ui.pview = null; render(true); scrollTo(0, 0); },
+  pcol: d => { const p = getP(d.id), m = new Set(p.meals || ['l', 'd']); m.has(d.v) ? m.delete(d.v) : m.add(d.v); p.meals = [...m]; St.put('programs', p); render(true); },
   pview: d => { ui.pview = d.v; if (d.wd != null && d.wd !== '') ui.pday = +d.wd; render(true); if (d.wd != null && d.wd !== '') $('#pdaylist')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); },
   padd: d => openScreen('pform', null, { kind: d.kind || 'sport' }),
   pedit: d => openScreen('pform', d.id),
   pdel: async d => { const p = getP(d.id); if (!p) return; if (await ask({ title: L(`حذف «${p.name}»؟`, `Delete "${p.name}"?`), text: L('سيُحذف البرنامج وكل بنوده وسجلّه.', 'The plan, its items and its history will be deleted.'), ok: L('حذف', 'Delete'), danger: 1 })) { closeScreen(); ui.pid = null; remove('programs', d.id, L('حُذف البرنامج', 'Plan deleted')); } },
   pday: d => { ui.pday = +d.v; ui.pview = 'day'; render(true); },
   pweek: d => { ui.pweek = Math.max(-52, Math.min(4, ui.pweek + +d.d)); render(true); },
-  piadd: d => openScreen('pitem', d.id, { wd: +d.wd }),
+  piadd: d => openScreen('pitem', d.id, { wd: +d.wd, slot: d.slot || '' }),
   piedit: d => openScreen('pitem', d.id, { wd: +d.wd, it: d.it }),
   pidel: d => { const p = getP(d.id); if (!p) return; const before = JSON.parse(JSON.stringify(S.programs[d.id])); p.days[d.wd] = p.days[d.wd].filter(x => x.id !== d.it); St.put('programs', p); closeScreen(); render(true); toast(L('حُذف من هذا اليوم', 'Removed from this day'), () => { St.put('programs', before); render(true); }); },
   pchk: d => {
