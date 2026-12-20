@@ -1,6 +1,7 @@
 /* HabitBloom service worker: keeps the app working offline. Bump VERSION after changing any file. */
-const VERSION = 'hb-v20';
+const VERSION = 'hb-v21';
 const SHELL = [
+  'img/sprig.svg',
   './',
   './app.css',
   './app.js',
