@@ -1341,9 +1341,12 @@ function vJournal() {
   const left = prefs().pinHash ? `<button class="ibtn" data-act="lock" aria-label="${L('قفل', 'Lock')}">${ic('lock')}</button>` : '<span></span>';
   const head = bar(`${L('يومياتي', 'Journal')} ${emo('🌿')}`, left, right);
   if (prefs().pinHash && !ui.unlocked) return head + `<div class="card empty">${art('openbook')}<h2>${L('يومياتك محمية', 'Your journal is locked')}</h2><p>${L('أدخل رمزك السرّي للمتابعة.', 'Enter your PIN to continue.')}</p><input type="password" id="pin-in" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN" style="max-width:200px;text-align:center;letter-spacing:.4em;font-size:22px"><button class="btn" data-act="unlock">${ic('lock', 'sm')}${L('فتح', 'Unlock')}</button></div>`;
-  const k = H.tk(), e = S.journal[k] || {};
-  return head + `<form class="form" id="jt-form" data-date="${k}">${writerBody('jt', k, e, 0)}</form>
-   <div id="jhist" style="display:grid;gap:12px">${jHistory()}</div>`;
+  const k = H.tk(), e = S.journal[k], has = !!(e && (e.edited || e.text || e.html || e.mood));
+  return head + `<section class="jhero"><div class="jhart">${art('openbook')}</div><div class="jhq"><h2>${L('كيف تشعر اليوم؟', 'How are you feeling today?')}</h2>
+    <div class="jmoods">${I.MOODS.map(o => `<button data-act="jwrite" data-mood="${o.v}" class="m${o.v}" aria-pressed="${e?.mood === o.v}"><span class="emo">${o.e}</span><span>${esc(I.name(o))}</span></button>`).join('')}</div></div></section>
+   <button class="jwbtn" data-act="jwrite"><span class="spk" aria-hidden="true"></span>${ic('pencil', 'sm')}<span>${has ? L('تابع يومية اليوم', "Continue today's entry") : L('كتابة يوميتي اليوم', "Write today's entry")}</span><span class="spk r" aria-hidden="true"></span></button>
+   <div id="jhist" class="jhist">${jHistory()}</div>
+   <div class="jquote"><img src="img/ic/sprout.webp" alt="" class="fart"><p class="hand">${L('كل يوم فرصة جديدة لأكون نسخة أفضل من نفسي', 'Every day is a new chance to become a better version of myself')} ${emo('🤍')}</p></div>`;
 }
 function writerBody(p, k, e, mood) {
   const m = +(mood || e.mood || 0), q = I.pick(I.PROMPTS, H.parse(k));
@@ -1359,24 +1362,25 @@ function writerBody(p, k, e, mood) {
   <div class="jpv" id="${p}-pv" hidden></div>
   ${e.edited ? `<p class="small muted" style="text-align:center">${e.draft ? L('مسودة محفوظة', 'Draft saved') : L('محفوظة', 'Saved')} ${emo('🌸')}</p>` : ''}`;
 }
+const JMC = { 5: 'pink', 4: 'green', 3: 'lav', 2: 'peach', 1: 'blue' };
 function jHistory() {
-  const all = entries().filter(x => x.date !== H.tk() || x.draft === undefined || true);
-  if (!all.length) return `<div class="card empty">${art('openbook')}<p>${L('صفحاتك السابقة ستظهر هنا. سطر واحد يكفي للبداية.', 'Your past pages will gather here. One line is enough to start.')}</p></div>`;
+  const all = entries();
+  if (!all.length) return `<h2 class="jsh">${emo('🌿')} ${L('مذكراتي السابقة', 'My past entries')}</h2><div class="card empty">${art('openbook')}<p>${L('صفحاتك السابقة ستظهر هنا. سطر واحد يكفي للبداية.', 'Your past pages will gather here. One line is enough to start.')}</p></div>`;
   const months = [...new Set(all.map(x => x.date.slice(0, 7)))].slice(0, 12);
   const q = ui.jq.trim().toLowerCase();
   const res = all.filter(x => (!ui.jmonth || x.date.startsWith(ui.jmonth)) && (!ui.jmood || x.mood === ui.jmood) &&
     (!q || [x.text, ...(x.grat || []), x.reflect?.a].join(' ').toLowerCase().includes(q)));
-  return `<h2>${L('يومياتي السابقة', 'My journal')}</h2>
-   <label class="search">${ic('search', 'sm')}<input type="search" id="jq" placeholder="${L('ابحث في يومياتك…', 'Search in your journal…')}" value="${esc(ui.jq)}" aria-label="${L('بحث', 'Search')}"></label>
-   <div class="months"><button data-act="jmonth" data-v="" aria-pressed="${!ui.jmonth}">${L('الكل', 'All')}</button>${months.map(m => `<button data-act="jmonth" data-v="${m}" aria-pressed="${ui.jmonth === m}">${esc(H.parse(m + '-01').toLocaleDateString(I.loc(), { month: 'short' }))}</button>`).join('')}</div>
-   <div class="months">${[0, ...I.MOODS.map(m => m.v)].map(v => `<button data-act="jmoodf" data-v="${v}" aria-pressed="${ui.jmood === v}" aria-label="${v ? esc(I.name(moodOf(v))) : L('كل الحالات', 'All moods')}">${v ? emo(moodOf(v).e, 'font-size:20px') : L('كل الحالات', 'All moods')}</button>`).join('')}</div>
+  return `<div class="jtools"><label class="search">${ic('search', 'sm')}<input type="search" id="jq" placeholder="${L('ابحث في مذكراتك…', 'Search your entries…')}" value="${esc(ui.jq)}" aria-label="${L('بحث', 'Search')}"></label>
+    <label class="jmsel">${ic('calendar-days', 'sm')}<select id="jmsel" aria-label="${L('الشهر', 'Month')}"><option value="">${L('كل التواريخ', 'All dates')}</option>${months.map(m => `<option value="${m}" ${ui.jmonth === m ? 'selected' : ''}>${esc(H.parse(m + '-01').toLocaleDateString(I.loc(), { month: 'long', year: 'numeric' }))}</option>`).join('')}</select></label></div>
+   <div class="jmf">${[0, ...I.MOODS.map(m => m.v)].map(v => `<button data-act="jmoodf" data-v="${v}" aria-pressed="${ui.jmood === v}" aria-label="${v ? esc(I.name(moodOf(v))) : L('كل الحالات', 'All moods')}">${v ? emo(moodOf(v).e) : L('كل الحالات', 'All moods')}</button>`).join('')}</div>
+   <h2 class="jsh">${emo('🌿')} ${L('مذكراتي السابقة', 'My past entries')}</h2>
    <div class="elist">${res.length ? res.map(entryRow).join('') : `<p class="muted" style="text-align:center;padding:14px">${L('لا نتائج مطابقة.', 'No matching entries.')}</p>`}</div>`;
 }
 function entryRow(x) {
   const d = H.parse(x.date), m = moodOf(x.mood);
   const title = (x.text || '').split('\n')[0].slice(0, 60) || (m ? I.name(m) : L('تدوينة', 'Entry'));
-  const ex = (x.text || '').split('\n').slice(1).join(' ').slice(0, 90) || (x.grat || []).filter(Boolean).join(L('، ', ', '));
-  return `<button class="card entry" data-act="edetail" data-id="${esc(x.id || x.date)}"><span class="dt"><span>${esc(d.toLocaleDateString(I.loc(), { month: 'short' }))}</span><b>${d.getDate()}</b></span><span class="face emo">${m?.e || '📝'}</span><span class="tx hand"><b>${esc(title)}${m && m.v >= 4 ? ' ' + emo('💗') : ''}</b><span>${x.draft ? `<span class="badge l">${L('مسودة', 'Draft')}</span> ` : ''}${esc(ex)}</span></span>${chev()}</button>`;
+  const ex = (x.text || '').split('\n').slice(1).join(' ').slice(0, 110) || (x.grat || []).filter(Boolean).join(L('، ', ', '));
+  return `<button class="jent ${m ? 'c-' + JMC[m.v] : ''}" data-act="edetail" data-id="${esc(x.id || x.date)}"><span class="jface emo">${m?.e || '📝'}</span><span class="jtx"><b>${esc(title)}</b>${ex ? `<span class="jex">${esc(ex)}</span>` : ''}<span class="jmeta"><span class="jdt">${ic('calendar-days', 'sm')}${esc(d.toLocaleDateString(I.loc(), { day: 'numeric', month: 'long', year: 'numeric' }))}</span>${m ? `<span class="jpill">${esc(I.name(m))}</span>` : ''}${x.draft ? `<span class="jpill dr">${L('مسودة', 'Draft')}</span>` : ''}</span></span><span class="jchev">${chev()}</span></button>`;
 }
 function calGrid(ym, cell) {
   const [y, mo] = ym.split('-').map(Number), first = new Date(y, mo - 1, 1), n = new Date(y, mo, 0).getDate(), order = I.weekOrder();
@@ -1645,7 +1649,7 @@ function sCDone(id) {
 }
 function sJWrite(date, extra) {
   const k = date || H.tk(), e = S.journal[k] || {};
-  return sbar(esc(I.long(H.parse(k))), `<span class="ibtn">${emo('🌿', 'font-size:22px')}</span>`) + `<form class="form" id="jw-form" data-date="${k}">
+  return sbar(k === H.tk() ? L('كتابة يوميتي اليوم', "Today's entry") : esc(I.long(H.parse(k))), `<span class="ibtn">${emo('🌿', 'font-size:22px')}</span>`) + `<p class="jwsub">${L('اكتب، عبّر، واحتفظ بذكرياتك الجميلة', 'Write, express, and keep your beautiful memories')} ${emo('💗')}</p><form class="form" id="jw-form" data-date="${k}">
    <label class="field"><span style="font-size:14px">${L('التاريخ', 'Date')}</span><input type="date" id="jw-date" value="${k}" max="${H.tk()}"></label>
    ${writerBody('jw', k, e, extra?.mood)}</form>`;
 }
@@ -2153,7 +2157,7 @@ const ACT = {
   cdel: async d => { const c = getC(d.id); if (await ask({ title: L(`حذف «${c.name}»؟`, `Delete "${c.name}"?`), ok: L('حذف', 'Delete'), danger: 1 })) remove('challenges', d.id, L('حُذف التحدي', 'Challenge deleted')); },
   crestart: d => { const c = getC(d.id); const n = { id: uid(), name: c.name, len: c.len, note: c.note, art: c.art, start: H.tk(), done: {}, status: 'active', pausedDays: 0, pausedAt: null }; save('challenges', n); openScreen('cdetail', n.id); toast(L('بداية جديدة. اليوم هو اليوم الأول.', 'Fresh start. Today is day one.')); },
   copyshare: d => copyText(shareText(getC(d.id)), L('نُسخ نص الإنجاز، الصقه حيث تشاء', 'Achievement copied, paste it anywhere')),
-  jwrite: d => { if ((d.date || H.tk()) === H.tk() && ui.route === 'journal' && !ui.screen) { const m = document.querySelector(`[name=jt-m][value="${d.mood}"]`); if (m) m.checked = true; $('#jt-text')?.focus(); return; } openScreen('jwrite', d.date || H.tk(), d.mood ? { mood: +d.mood } : null); },
+  jwrite: d => { openScreen('jwrite', d.date || H.tk(), d.mood ? { mood: +d.mood } : null); },
   jsave: d => saveJournal(d.p, !!d.draft),
   edetail: d => openScreen('edetail', d.id),
   edel: async d => { if (await ask({ title: L('حذف هذه التدوينة؟', 'Delete this entry?'), ok: L('حذف', 'Delete'), danger: 1 })) remove('journal', d.id, L('حُذفت التدوينة', 'Entry deleted')); },
@@ -2416,6 +2420,7 @@ document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('
 document.addEventListener('change', e => {
   const t = e.target;
   if (/^j[tw]-(img|cam)$/.test(t.id)) { const fs = [...(t.files || [])]; t.value = ''; rteAddImages(t.id.slice(0, 2), fs); return; }
+  if (t.id === 'jmsel') { ui.jmonth = t.value; render(); return; }
   if (t.id === 'l-file') {
     const fo = t.files?.[0]; t.value = ''; if (!fo) return;
     if (!/pdf$/i.test(fo.type) && !/\.pdf$/i.test(fo.name)) { toast(L('اختر ملف PDF.', 'Choose a PDF file.')); return; }
