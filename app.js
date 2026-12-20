@@ -1119,6 +1119,223 @@ function miniChal({ c, x }) {
 }
 
 /* ================= JOURNAL ================= */
+/* ================= RICH TEXT DIARY EDITOR =================
+   The writing area is a contenteditable div. What is saved is cleaned HTML (whitelisted tags and styles,
+   images only as data-img references) plus the plain text that search, history and insights already use. */
+const RTE_COLORS = () => [['#245B4C', L('أخضر داكن', 'Dark green')], ['#C2577A', L('وردي', 'Rose pink')], ['#8E6CC0', L('بنفسجي', 'Lavender')], ['#8A5A3B', L('بني دافئ', 'Warm brown')], ['#4A4A4A', L('رمادي داكن', 'Dark grey')]];
+const RTE_HIL = () => [['#FFF0A6', L('أصفر', 'Yellow')], ['#FFD9E2', L('وردي', 'Pink')], ['#D6F1D4', L('نعناعي', 'Mint')], ['#E7DCFA', L('بنفسجي', 'Lavender')]];
+const RTE_EMO = '😊 😄 🥰 😍 😌 🤍 💕 💖 🌸 🌷 🌿 🍃 ☀️ 🌙 ⭐ ✨ 🙏 🤲 💪 🎉 📚 ✍️ ☕ 🍵 🍰 🎯 🏆 💡 🌈 🦋 😔 😢 😴 🤒 😤 🤯 ❤️ 🧡 💚 💜'.split(' ');
+const RTE_KEEP = new Set(['P', 'DIV', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'SPAN', 'FONT', 'UL', 'OL', 'LI', 'H2', 'H3', 'BLOCKQUOTE']);
+const RTE_DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'BUTTON', 'INPUT', 'TEXTAREA', 'SELECT', 'SVG', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'VIDEO', 'AUDIO', 'CANVAS', 'FORM', 'HEAD', 'TITLE']);
+const RTE_SIZES = new Set(['x-small', 'small', 'medium', 'large', 'x-large', 'xx-large']);
+const okColor = v => /^(#[0-9a-f]{3,8}|rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(,\s*[\d.]+\s*)?\)|transparent)$/i.test(String(v || '').trim());
+const IMGURL = {};
+function rteClean(html) {
+  const src = new DOMParser().parseFromString(`<!doctype html><body>${html || ''}</body>`, 'text/html').body, out = document.createElement('div');
+  const walk = (from, to) => {
+    for (const n of [...from.childNodes]) {
+      if (n.nodeType === 3) { to.appendChild(document.createTextNode(n.nodeValue)); continue; }
+      if (n.nodeType !== 1) continue;
+      const tag = n.tagName.toUpperCase();
+      if (RTE_DROP.has(tag)) continue;
+      if (tag === 'IMG') { const d = n.getAttribute('data-img') || ''; if (/^[al]:[\w-]{1,80}$/.test(d)) { const im = document.createElement('img'); im.setAttribute('data-img', d); im.setAttribute('alt', ''); to.appendChild(im); } continue; }
+      if (!RTE_KEEP.has(tag)) { walk(n, to); continue; }
+      let el;
+      if (tag === 'FONT') {
+        el = document.createElement('span');
+        const c = n.getAttribute('color'); if (c && okColor(c)) el.style.color = c;
+        const z = +n.getAttribute('size'); if (z) el.style.fontSize = ['medium', 'x-small', 'small', 'medium', 'large', 'x-large', 'xx-large', 'xx-large'][z] || 'medium';
+      } else el = document.createElement(tag === 'STRONG' ? 'b' : tag === 'EM' ? 'i' : tag.toLowerCase());
+      const st = n.style;
+      if (st) {
+        if (st.color && okColor(st.color)) el.style.color = st.color;
+        if (st.backgroundColor && okColor(st.backgroundColor) && st.backgroundColor !== 'transparent' && !/rgba\([^)]*,\s*0\)/.test(st.backgroundColor)) el.style.backgroundColor = st.backgroundColor;
+        if (st.fontSize && RTE_SIZES.has(st.fontSize)) el.style.fontSize = st.fontSize;
+        if (st.textAlign && /^(left|right|center|justify|start|end)$/.test(st.textAlign)) el.style.textAlign = st.textAlign;
+        if (st.fontWeight && /^(bold|bolder|[6-9]00)$/.test(st.fontWeight)) el.style.fontWeight = 'bold';
+        if (st.fontStyle === 'italic') el.style.fontStyle = 'italic';
+        if (/underline/.test(st.textDecoration || '') || /underline/.test(st.textDecorationLine || '')) el.style.textDecoration = 'underline';
+      }
+      if (tag === 'DIV' && n.classList.contains('rimgw')) el.className = 'rimgw';
+      if (tag === 'SPAN' && !el.getAttribute('style')) { walk(n, to); continue; }
+      walk(n, el);
+      if (el.className === 'rimgw' && !el.querySelector('img')) continue;
+      to.appendChild(el);
+    }
+  };
+  walk(src, out);
+  return out.innerHTML;
+}
+const rteLegacy = text => String(text || '').split('\n').map(l => `<div>${l ? esc(l) : '<br>'}</div>`).join('');
+const rteBody = e => e?.html ? e.html : rteLegacy(e?.text);
+/* cleaned HTML for display (edit = inside the editor) with image sources filled in */
+function rteRender(html, edit) {
+  const t = document.createElement('template'); t.innerHTML = rteClean(html);
+  t.content.querySelectorAll('img[data-img]').forEach(im => {
+    const d = im.getAttribute('data-img'), src = d.startsWith('a:') ? '/_blob/' + d.slice(2) : IMGURL[d.slice(2)] || '';
+    if (src) im.setAttribute('src', src);
+    im.className = 'rimg'; im.setAttribute('alt', '');
+    let w = im.parentElement;
+    if (!w || !w.classList?.contains('rimgw')) { w = document.createElement('div'); w.className = 'rimgw'; im.replaceWith(w); w.appendChild(im); }
+    if (edit) w.setAttribute('contenteditable', 'false');
+  });
+  return t.innerHTML;
+}
+/* images kept on the device (installed app) load from IndexedDB once they reach the page */
+async function rteHydrate(root) {
+  for (const im of root.querySelectorAll?.('img[data-img^="l:"]:not([src])') || []) {
+    const id = im.getAttribute('data-img').slice(2);
+    if (!IMGURL[id]) { try { const b = await LIDB.run('get', 'img:' + id); if (b) IMGURL[id] = URL.createObjectURL(b); } catch (e) { } }
+    if (IMGURL[id]) im.src = IMGURL[id]; else im.closest('.rimgw')?.classList.add('missing');
+  }
+}
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) rteHydrate(n.matches?.('img') ? n.parentElement || n : n); }).observe(document.documentElement, { childList: true, subtree: true });
+async function rteImgBlob(file) {
+  try {
+    const bm = await createImageBitmap(file), M = 1600, s = Math.min(1, M / Math.max(bm.width, bm.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bm.width * s); c.height = Math.round(bm.height * s);
+    c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); bm.close?.();
+    const b = await new Promise(r => c.toBlob(r, 'image/webp', .86));
+    return b && b.size < file.size * 1.2 ? b : file;
+  } catch (e) { return file; }
+}
+async function rteStoreImg(blob) {
+  if (window.claude) { const a = await getAssets(); if (!a) throw new Error('noassets'); const r = await a.upload(blob); return { d: 'a:' + r.id, src: '/_blob/' + r.id }; }
+  const id = uid(); await LIDB.run('put', blob, 'img:' + id); IMGURL[id] = URL.createObjectURL(blob); return { d: 'l:' + id, src: IMGURL[id] };
+}
+const rteRange = new WeakMap();
+const rteEd = p => $(`#${p}-text`);
+function rteSave(ed) { const s = getSelection(); if (s.rangeCount && ed.contains(s.getRangeAt(0).commonAncestorContainer)) rteRange.set(ed, s.getRangeAt(0).cloneRange()); }
+function rteFocus(ed) {
+  ed.focus({ preventScroll: true });
+  const s = getSelection(), r = rteRange.get(ed);
+  if (r && ed.contains(r.commonAncestorContainer)) { s.removeAllRanges(); s.addRange(r); }
+  else if (!s.rangeCount || !ed.contains(s.getRangeAt(0).commonAncestorContainer)) { const n = document.createRange(); n.selectNodeContents(ed); n.collapse(false); s.removeAllRanges(); s.addRange(n); }
+}
+function rteSync(ed) {
+  ed.querySelectorAll('.rimgw').forEach(w => w.setAttribute('contenteditable', 'false'));
+  ed.classList.toggle('isempty', !ed.innerText.trim() && !ed.querySelector('img'));
+}
+function rteExec(ed, cmd, val, css) {
+  rteFocus(ed);
+  try { document.execCommand('styleWithCSS', false, !!css); } catch (e) { }
+  let ok = false; try { ok = document.execCommand(cmd, false, val); } catch (e) { }
+  if (!ok && cmd === 'hiliteColor') try { document.execCommand('backColor', false, val); } catch (e) { }
+  rteSave(ed); rteSync(ed); rteState(ed);
+  ed.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function rteInsertText(ed, txt) {
+  rteFocus(ed);
+  const s = getSelection(), r = s.rangeCount ? s.getRangeAt(0) : null;
+  let before = '';
+  if (r && r.startContainer.nodeType === 3) before = r.startContainer.nodeValue.slice(0, r.startOffset);
+  const t = (before && !/\s$/.test(before) ? ' ' : '') + txt.trim();
+  document.execCommand('insertText', false, t);
+  rteSave(ed); rteSync(ed);
+}
+function rteState(ed) {
+  const bar = ed.closest('.rte')?.querySelector('.rtb'); if (!bar) return;
+  const q = c => { try { return document.queryCommandState(c); } catch (e) { return false; } };
+  bar.querySelectorAll('[data-rte]').forEach(b => { const c = { bold: 'bold', italic: 'italic', underline: 'underline', ul: 'insertUnorderedList', ol: 'insertOrderedList', aright: 'justifyRight', acenter: 'justifyCenter', aleft: 'justifyLeft' }[b.dataset.rte]; if (c) b.setAttribute('aria-pressed', q(c) ? 'true' : 'false'); });
+  const s = getSelection(); bar.classList.toggle('hassel', !!(s.rangeCount && !s.isCollapsed && ed.contains(s.anchorNode)));
+}
+function rteBar(p) {
+  const b = (cmd, inner, label, more = '') => `<button type="button" data-rte="${cmd}" ${more} aria-label="${esc(label)}" title="${esc(label)}">${inner}</button>`;
+  const pop = (k, body) => `<div class="rpop" data-pop="${k}" hidden>${body}</div>`;
+  return `<div class="rtb" role="toolbar" aria-label="${L('أدوات الكتابة', 'Writing tools')}">
+   <div class="rrow">${b('bold', '<b>B</b>', L('عريض', 'Bold'), 'aria-pressed="false"')}${b('italic', '<i>I</i>', L('مائل', 'Italic'), 'aria-pressed="false"')}${b('underline', '<u>U</u>', L('تسطير', 'Underline'), 'aria-pressed="false"')}<span class="rsep"></span>
+    ${b('pop" data-v="color', '<span class="rA">A<i></i></span>', L('لون النص', 'Text colour'))}${b('pop" data-v="hil', '<span class="rH">ab</span>', L('تمييز النص', 'Highlight'))}${b('pop" data-v="size', '<span class="rS">A<small>a</small></span>', L('حجم الخط', 'Text size'))}<span class="rsep"></span>
+    ${b('more', ic('ellipsis'), L('أدوات أخرى', 'More tools'), 'aria-expanded="false"')}</div>
+   <div class="rrow r2" hidden>${b('pop" data-v="emo', ic('smile'), L('إيموجي', 'Emoji'))}${b('gallery', ic('image'), L('صورة من المعرض', 'Photo from gallery'))}${b('camera', ic('camera'), L('التقط صورة', 'Take a photo'))}<span class="rsep"></span>
+    ${b('ul', ic('list'), L('قائمة نقطية', 'Bulleted list'), 'aria-pressed="false"')}${b('ol', ic('list-ordered'), L('قائمة مرقّمة', 'Numbered list'), 'aria-pressed="false"')}<span class="rsep"></span>
+    ${b('aright', ic('align-right'), L('محاذاة لليمين', 'Align right'), 'aria-pressed="false"')}${b('acenter', ic('align-center'), L('توسيط', 'Centre'), 'aria-pressed="false"')}${b('aleft', ic('align-left'), L('محاذاة لليسار', 'Align left'), 'aria-pressed="false"')}<span class="rsep"></span>
+    ${b('undo', `<span class="flip" style="display:inline-flex">${ic('undo2')}</span>`, L('تراجع', 'Undo'))}${b('redo', `<span class="flip" style="display:inline-flex">${ic('redo2')}</span>`, L('إعادة', 'Redo'))}</div>
+   ${pop('color', RTE_COLORS().map(([c, n]) => `<button type="button" data-rte="color" data-v="${c}" style="--c:${c}" aria-label="${esc(n)}" title="${esc(n)}"><i></i></button>`).join('') + `<button type="button" data-rte="color" data-v="" class="rnone" aria-label="${L('اللون الأصلي', 'Default colour')}">${ic('x', 'sm')}</button>`)}
+   ${pop('hil', RTE_HIL().map(([c, n]) => `<button type="button" data-rte="hil" data-v="${c}" style="--c:${c}" aria-label="${esc(n)}" title="${esc(n)}"><i></i></button>`).join('') + `<button type="button" data-rte="hil" data-v="" class="rnone" aria-label="${L('بلا تمييز', 'No highlight')}">${ic('x', 'sm')}</button>`)}
+   ${pop('size', [['small', L('صغير', 'Small')], ['medium', L('عادي', 'Normal')], ['large', L('كبير', 'Large')], ['x-large', L('أكبر', 'Larger')], ['h3', L('عنوان', 'Heading')]].map(([v, t]) => `<button type="button" class="rsz" data-rte="size" data-v="${v}">${t}</button>`).join(''))}
+   ${pop('emo', RTE_EMO.map(e => `<button type="button" class="remo emo" data-rte="emo" data-v="${e}">${e}</button>`).join(''))}
+  </div>`;
+}
+function rteEditor(p, e) {
+  return `<div class="rte" data-p="${p}">${rteBar(p)}<div class="rted hand" id="${p}-text" contenteditable="true" role="textbox" aria-multiline="true" dir="auto" spellcheck="true" aria-label="${L('يومياتي', 'My entry')}" data-ph="${L('اكتب عن يومك…', 'Write about your day…')}">${rteRender(rteBody(e), true)}</div><span class="small muted rtcount" id="${p}-count"></span></div>
+   <button type="button" class="rtadd" data-rte="gallery" data-p="${p}">${ic('image')}<span>${L('أضف صورة إلى يومياتك', 'Add a photo to your entry')}</span></button>
+   <input type="file" id="${p}-img" accept="image/*" multiple hidden><input type="file" id="${p}-cam" accept="image/*" capture="environment" hidden>`;
+}
+async function rteAddImages(p, files) {
+  const ed = rteEd(p); if (!ed || !files?.length) return;
+  for (const f of [...files].slice(0, 10)) {
+    if (!/^image\//.test(f.type)) { toast(L('اختر صورة', 'Choose an image')); continue; }
+    const ph = 'ph' + uid();
+    rteExec(ed, 'insertHTML', `<div class="rimgw loading" contenteditable="false" data-ph="${ph}"><span class="rspin"></span><span>${L('أضيف الصورة…', 'Adding the photo…')}</span></div>`);
+    const w0 = ed.querySelector(`[data-ph="${ph}"]`);
+    if (w0) { let nx = w0.nextElementSibling; if (!nx) { nx = document.createElement('div'); nx.innerHTML = '<br>'; w0.after(nx); } const r = document.createRange(); r.setStart(nx, 0); r.collapse(true); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); rteSave(ed); }
+    try {
+      const blob = await rteImgBlob(f);
+      if (blob.size > 30 * 1048576) throw new Error('big');
+      const r = await rteStoreImg(blob), w = ed.querySelector(`[data-ph="${ph}"]`);
+      if (w) { w.classList.remove('loading'); w.removeAttribute('data-ph'); w.innerHTML = `<img class="rimg" data-img="${r.d}" src="${esc(r.src)}" alt="">`; }
+    } catch (err) {
+      ed.querySelector(`[data-ph="${ph}"]`)?.remove();
+      toast(err?.message === 'noassets' ? L('إضافة الصور غير متاحة هنا.', 'Adding photos isn’t available here.') : err?.message === 'big' ? L('الصورة كبيرة جداً.', 'The photo is too large.') : L('لم تُضف الصورة. حاول مرة أخرى.', "The photo wasn't added. Try again."));
+    }
+    rteSync(ed); ed.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+}
+function rtePreview(p) {
+  const form = $(`#${p}-form`), ed = rteEd(p), box = $(`#${p}-pv`); if (!form || !ed || !box) return;
+  if (form.classList.contains('pv')) { form.classList.remove('pv'); box.hidden = true; return; }
+  const m = moodOf(+(document.querySelector(`[name=${p}-m]:checked`)?.value || 0)), g = [1, 2, 3].map(i => $(`#${p}-g${i}`)?.value.trim()).filter(Boolean);
+  box.innerHTML = `<div class="card jpvc"><div class="row" style="flex-wrap:nowrap"><span class="emo" style="font-size:40px">${m?.e || '📝'}</span><div><h2>${L('معاينة', 'Preview')}</h2><p class="muted small">${m ? esc(I.name(m)) : ''}</p></div></div><div class="prose hand rtv">${rteRender(ed.innerHTML)}</div></div>
+   ${g.length ? `<div class="grat">${g.map((x, i) => `<div class="g"><span class="num">${i + 1}</span><span class="val hand">${esc(x)}</span></div>`).join('')}</div>` : ''}
+   <button type="button" class="btn block" data-rte="preview" data-p="${p}">${ic('pencil', 'sm')}${L('متابعة الكتابة', 'Keep writing')}</button>`;
+  box.hidden = false; form.classList.add('pv'); box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+const RTE_CMD = { bold: ['bold'], italic: ['italic'], underline: ['underline'], ul: ['insertUnorderedList'], ol: ['insertOrderedList'], aright: ['justifyRight'], acenter: ['justifyCenter'], aleft: ['justifyLeft'], undo: ['undo'], redo: ['redo'] };
+document.addEventListener('mousedown', e => { if (e.target.closest('.rtb button, .rimc button')) e.preventDefault(); });
+document.addEventListener('selectionchange', () => { const s = getSelection(); if (!s.rangeCount) return; const ed = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement)?.closest('.rted'); if (ed) { rteSave(ed); rteState(ed); } });
+document.addEventListener('click', e => {
+  const img = e.target.closest('.rted .rimgw');
+  if (img && !e.target.closest('.rimc')) {
+    const was = img.classList.contains('sel');
+    img.closest('.rted').querySelectorAll('.rimgw.sel').forEach(w => { w.classList.remove('sel'); w.querySelector('.rimc')?.remove(); });
+    if (!was) { img.classList.add('sel'); img.insertAdjacentHTML('beforeend', `<span class="rimc"><button type="button" data-rte="imgup" aria-label="${L('حرّك للأعلى', 'Move up')}">${ic('arrow-up', 'sm')}</button><button type="button" data-rte="imgdown" aria-label="${L('حرّك للأسفل', 'Move down')}">${ic('arrow-down', 'sm')}</button><button type="button" data-rte="imgdel" aria-label="${L('احذف الصورة', 'Remove photo')}">${ic('trash2', 'sm')}</button></span>`); }
+    return;
+  }
+  const b = e.target.closest('[data-rte]'); if (!b) return;
+  e.preventDefault();
+  const p = b.dataset.p || b.closest('[data-p]')?.dataset.p, ed = rteEd(p), c = b.dataset.rte; if (!ed && c !== 'preview') return;
+  const bar = ed?.closest('.rte')?.querySelector('.rtb');
+  const closePops = () => bar?.querySelectorAll('.rpop').forEach(x => x.hidden = true);
+  if (c === 'pop') { const pp = bar.querySelector(`.rpop[data-pop="${b.dataset.v}"]`), open = pp.hidden; closePops(); pp.hidden = !open; return; }
+  if (c === 'more') { const r2 = bar.querySelector('.r2'); r2.hidden = !r2.hidden; b.setAttribute('aria-expanded', r2.hidden ? 'false' : 'true'); if (r2.hidden) closePops(); return; }
+  if (RTE_CMD[c]) { rteExec(ed, RTE_CMD[c][0]); return; }
+  if (c === 'color') { closePops(); rteExec(ed, 'foreColor', b.dataset.v || getComputedStyle(ed).color, true); return; }
+  if (c === 'hil') { closePops(); rteExec(ed, 'hiliteColor', b.dataset.v || 'transparent', true); return; }
+  if (c === 'size') {
+    closePops();
+    if (b.dataset.v === 'h3') { let h = false; try { h = /h3/i.test(document.queryCommandValue('formatBlock')); } catch (er) { } rteExec(ed, 'formatBlock', h ? 'div' : 'h3'); return; }
+    rteExec(ed, 'fontSize', { small: '2', medium: '3', large: '4', 'x-large': '5' }[b.dataset.v] || '3', true); return;
+  }
+  if (c === 'emo') { closePops(); rteInsertText(ed, b.dataset.v); ed.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  if (c === 'gallery') { rteSave(ed); $(`#${p}-img`)?.click(); return; }
+  if (c === 'camera') { rteSave(ed); $(`#${p}-cam`)?.click(); return; }
+  if (c === 'preview') { rtePreview(p); return; }
+  const w = b.closest('.rimgw');
+  if (w && c === 'imgdel') { w.remove(); rteSync(ed); ed.dispatchEvent(new Event('input', { bubbles: true })); return; }
+  if (w && c === 'imgup') { const s = w.previousElementSibling; if (s) s.before(w); w.scrollIntoView({ block: 'nearest' }); return; }
+  if (w && c === 'imgdown') { const s = w.nextElementSibling; if (s) s.after(w); w.scrollIntoView({ block: 'nearest' }); return; }
+});
+document.addEventListener('paste', e => {
+  const ed = e.target.closest?.('.rted'); if (!ed) return;
+  const cd = e.clipboardData; if (!cd) return;
+  const imgs = [...cd.files || []].filter(f => /^image\//.test(f.type));
+  e.preventDefault();
+  if (imgs.length) { rteAddImages(ed.closest('.rte').dataset.p, imgs); return; }
+  const h = cd.getData('text/html');
+  if (h) rteExec(ed, 'insertHTML', rteClean(h).replace(/<img[^>]*>/g, ''));
+  else rteExec(ed, 'insertText', cd.getData('text/plain'));
+});
+
 function vJournal() {
   const right = `<button class="ibtn" data-act="cal" data-mode="mood" aria-label="${L('التقويم', 'Calendar')}">${ic('calendar-days')}</button>`;
   const left = prefs().pinHash ? `<button class="ibtn" data-act="lock" aria-label="${L('قفل', 'Lock')}">${ic('lock')}</button>` : '<span></span>';
@@ -1132,13 +1349,14 @@ function writerBody(p, k, e, mood) {
   const m = +(mood || e.mood || 0), q = I.pick(I.PROMPTS, H.parse(k));
   return `<div class="card" style="display:grid;gap:14px"><h2 style="text-align:center">${k === H.tk() ? L('كيف تشعر اليوم؟', 'How are you feeling today?') : esc(I.long(H.parse(k)))}</h2>
    <div class="moods">${I.MOODS.map(o => `<label><input type="radio" name="${p}-m" value="${o.v}" ${o.v === m ? 'checked' : ''}><span class="face emo">${o.e}</span><span>${esc(I.name(o))}</span></label>`).join('')}</div>
-   <label style="display:block;position:relative"><span class="sr" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">${L('يومياتي', 'My entry')}</span><textarea class="hand paper" id="${p}-text" maxlength="6000" placeholder="${L('اكتب عن يومك…', 'Write about your day…')}">${esc(e.text || '')}</textarea><span class="small muted" id="${p}-count" style="position:absolute;bottom:10px;inset-inline-end:16px"></span></label>
+   ${rteEditor(p, e)}
    <p class="vlive" id="${p}-live" aria-live="polite"></p>
    <p class="vhint">${ic('mic', 'sm')}<span>${L('للكتابة بصوتك: اضغط على ميكروفون لوحة المفاتيح في هاتفك وتكلّم، ثم اضغط «صحّح النص». لتغيير لغة الإملاء إلى الدارجة: إعدادات لوحة المفاتيح ← الكتابة بالصوت ← اللغات.', 'To write by voice: tap the microphone on your phone keyboard and speak, then tap “Fix the text”.')}</span></p>
    <div class="vbar"><button type="button" class="mic" data-act="mic" data-p="${p}" aria-pressed="false">${ic('mic')}<span>${L('سجّل بصوتك', 'Speak your entry')}</span></button><button type="button" class="btn soft sm polish" data-act="polish" data-p="${p}">${ic('sparkles', 'sm')}${L('صحّح النص', 'Fix the text')}</button></div></div>
   <div style="display:grid;gap:10px"><h2>${L('3 أشياء أنا ممتنّ لها:', "3 things I'm grateful for:")}</h2><div class="grat">${[1, 2, 3].map(i => `<div class="g"><span class="num">${i}</span><input type="text" class="hand" id="${p}-g${i}" maxlength="120" value="${esc(e.grat?.[i - 1] || '')}" placeholder="${[L('عائلة محبّة…', 'A loving family…'), L('صحة جيدة…', 'Good health…'), L('أفراح صغيرة…', 'Little joys…')][i - 1]}" aria-label="${L('امتنان', 'Gratitude')} ${i}" style="border-radius:999px;min-height:44px;padding:9px 16px"></div>`).join('')}</div></div>
   <details class="refl-d" ${e.reflect?.a ? 'open' : ''}><summary class="refl" style="cursor:pointer;list-style:none">${emo('💡')}<span><b>${L('تأمّل اليوم', 'Daily reflection')}</b><span>${esc(q)}</span></span>${chev()}</summary><textarea class="hand" id="${p}-r" maxlength="1000" style="min-height:90px;margin-top:10px" aria-label="${esc(q)}" placeholder="${L('اختياري', 'Optional')}">${esc(e.reflect?.a || '')}</textarea></details>
-  <div class="two"><button type="button" class="btn line" data-act="jsave" data-p="${p}" data-draft="1">${ic('bookmark' in ICONS ? 'bookmark' : 'feather', 'sm')}${L('حفظ كمسودة', 'Save draft')}</button><button type="submit" class="btn">${ic('check', 'sm')}${L('حفظ التدوينة', 'Save entry')}</button></div>
+  <div class="jacts"><button type="submit" class="btn">${ic('check', 'sm')}${L('حفظ التدوينة', 'Save entry')}</button><button type="button" class="btn jdraft" data-act="jsave" data-p="${p}" data-draft="1">${ic('bookmark', 'sm')}${L('حفظ كمسودة', 'Save draft')}</button><button type="button" class="btn jprevb" data-rte="preview" data-p="${p}">${ic('eye', 'sm')}${L('معاينة', 'Preview')}</button></div>
+  <div class="jpv" id="${p}-pv" hidden></div>
   ${e.edited ? `<p class="small muted" style="text-align:center">${e.draft ? L('مسودة محفوظة', 'Draft saved') : L('محفوظة', 'Saved')} ${emo('🌸')}</p>` : ''}`;
 }
 function jHistory() {
@@ -1433,14 +1651,16 @@ function sJWrite(date, extra) {
 }
 function jCount(p) {
   const t = $(`#${p}-text`); if (!t) return;
-  const c = $(`#${p}-count`); if (c) c.textContent = `${t.value.length}/6000`;
+  if (t.isContentEditable) rteSync(t);
+  const w = (t.isContentEditable ? t.innerText : t.value).trim().split(/\s+/).filter(Boolean).length;
+  const c = $(`#${p}-count`); if (c) c.textContent = w ? I.plural(w, 'كلمة واحدة', 'كلمتان', 'كلمات', 'word', 'words') : '';
 }
 function sEDetail(id) {
   const e = S.journal[id]; if (!e) return null;
   const d = H.parse(e.date), m = moodOf(e.mood), g = (e.grat || []).filter(Boolean);
   const w = (e.text || '').trim().split(/\s+/).filter(Boolean).length;
   return sbar(esc(I.short(d)), `<button class="ibtn" data-act="jwrite" data-date="${esc(e.date)}" aria-label="${L('تعديل', 'Edit')}">${ic('pencil')}</button>`) +
-  `<div class="card"><div class="row" style="flex-wrap:nowrap"><span class="emo" style="font-size:46px">${m?.e || '📝'}</span><div><h2>${esc(I.full(d))}</h2><p class="muted small">${m ? esc(I.name(m)) : ''}${e.draft ? ' · ' + L('مسودة', 'Draft') : ''} · ${I.plural(w, 'كلمة واحدة', 'كلمتان', 'كلمات', 'word', 'words')}</p></div></div>${e.text ? `<p class="prose hand paper" style="margin-top:16px">${esc(e.text)}</p>` : ''}</div>
+  `<div class="card"><div class="row" style="flex-wrap:nowrap"><span class="emo" style="font-size:46px">${m?.e || '📝'}</span><div><h2>${esc(I.full(d))}</h2><p class="muted small">${m ? esc(I.name(m)) : ''}${e.draft ? ' · ' + L('مسودة', 'Draft') : ''} · ${I.plural(w, 'كلمة واحدة', 'كلمتان', 'كلمات', 'word', 'words')}</p></div></div>${e.text || e.html ? `<div class="prose hand rtv" style="margin-top:16px">${rteRender(rteBody(e))}</div>` : ''}</div>
   ${g.length ? `<div style="display:grid;gap:10px"><h2>${L('ممتنّ لـ:', "I'm grateful for:")}</h2><div class="grat">${g.map((x, i) => `<div class="g"><span class="num">${i + 1}</span><span class="val hand">${esc(x)}</span></div>`).join('')}</div></div>` : ''}
   ${e.reflect?.a ? `<div class="refl">${emo('💡')}<span><b>${esc(e.reflect.q)}</b><span class="hand">${esc(e.reflect.a)}</span></span><span></span></div>` : ''}
   <div class="two"><button class="btn soft" data-act="jwrite" data-date="${esc(e.date)}">${ic('pencil', 'sm')}${L('تعديل', 'Edit')}</button><button class="btn danger" data-act="edel" data-id="${esc(id)}">${ic('trash2', 'sm')}${L('حذف', 'Delete')}</button></div>`;
@@ -1598,6 +1818,7 @@ const Voice = (() => {
   const field = p => $(`#${p}-text`);
   function put(p, txt) {
     const t = field(p); if (!t) { stop(); return; } if (!txt) return;
+    if (t.isContentEditable) { rteInsertText(t, txt); jCount(p); return; }
     const v = t.value;
     t.value = (v && !/\s$/.test(v) && !/^\s/.test(txt) ? v + ' ' : v) + (v ? txt : txt.trimStart());
     t.scrollTop = t.scrollHeight; jCount(p);
@@ -1655,13 +1876,15 @@ const Voice = (() => {
   }
   async function polish(p) {
     const t = field(p); if (!t || busy) return;
-    const before = t.value.trim();
+    const ce = t.isContentEditable, before = (ce ? t.innerText : t.value).trim(), beforeHTML = ce ? t.innerHTML : '';
+    const imgs = ce ? [...t.querySelectorAll('.rimgw')].map(w => { w.querySelector('.rimc')?.remove(); w.classList.remove('sel'); return w.outerHTML; }) : [];
+    if (ce && before && t.querySelector('img,b,i,u,span,font,h2,h3,ul,ol') && !await ask({ title: L('التصحيح يعيد كتابة النص', 'Fixing rewrites the text'), text: L('سيُزال تنسيق النص (الألوان والخط العريض…)، وتنتقل الصور إلى آخر اليومية. يمكنك التراجع بعد التصحيح.', 'Text formatting (colours, bold…) will be removed and photos move to the end. You can undo afterwards.'), ok: L('صحّح', 'Fix it') })) return;
     if (!before) { toast(L('سجّل أو اكتب شيئاً أولاً', 'Record or write something first')); return; }
     if (!sample) { toast(L('التصحيح غير متاح في هذه النافذة', 'Fixing is not available in this view')); return; }
     if (on) stop();
     const d = dia(), btn = document.querySelector(`[data-act=polish][data-p="${p}"]`);
     busy = true; if (btn) { btn.disabled = true; btn.classList.add('busy'); }
-    t.readOnly = true;
+    if (ce) t.contentEditable = 'false'; else t.readOnly = true;
     try {
       const prompt = `You clean up a voice-dictated personal journal entry. The writer speaks ${d.name}${d.v === 'msa' ? '' : ' (a spoken dialect, often mixed with French or English words)'}, and the text came from speech recognition, so it has recognition errors.
 
@@ -1681,12 +1904,12 @@ ${before}
       const r = await sample(prompt, { modelTier: 'default', cache: false });
       const out = String(r.text || '').trim().replace(/^"""\s*|\s*"""$/g, '').trim();
       if (!out || r.truncated) { toast(L('تعذّر التصحيح، حاول مجدداً', 'Could not fix the text, try again')); return; }
-      t.value = out; jCount(p);
-      toast(L('صُحّح النص. راجعه قبل الحفظ.', 'Text fixed. Review it before saving.'), () => { const f = field(p); if (f) { f.value = before; jCount(p); } });
+      if (ce) t.innerHTML = rteLegacy(out) + imgs.join(''); else t.value = out; jCount(p);
+      toast(L('صُحّح النص. راجعه قبل الحفظ.', 'Text fixed. Review it before saving.'), () => { const f = field(p); if (f) { if (ce) f.innerHTML = beforeHTML; else f.value = before; jCount(p); } });
     } catch (err) {
       if (err?.code === 'not_granted') { sample = null; avail(); toast(L('لم يُسمح بالتصحيح التلقائي', 'Fixing was not allowed')); }
       else toast(err?.code === 'rate_limited' ? L('كثرت الطلبات، حاول بعد قليل', 'Too many requests, try again shortly') : L('تعذّر التصحيح، حاول مجدداً', 'Could not fix the text, try again'));
-    } finally { busy = false; t.readOnly = false; if (btn) { btn.disabled = false; btn.classList.remove('busy'); } }
+    } finally { busy = false; if (ce) t.contentEditable = 'true'; else t.readOnly = false; if (btn) { btn.disabled = false; btn.classList.remove('busy'); } }
   }
   return { init, toggle, stop, polish, draw, DIALECTS };
 })();
@@ -1961,10 +2184,11 @@ function saveJournal(p, draft) {
   const k = p === 'jw' ? ($('#jw-date').value || H.tk()) : form.dataset.date;
   if (k > H.tk()) { toast(L('لا يمكن الكتابة لتاريخ قادم', "Can't write for a future date")); return; }
   const mood = +(document.querySelector(`[name=${p}-m]:checked`)?.value || 0);
-  const text = $(`#${p}-text`).value.trim(), grat = [1, 2, 3].map(i => $(`#${p}-g${i}`).value.trim()), ra = $(`#${p}-r`).value.trim();
-  if (!text && !mood && !grat.some(Boolean) && !ra) { toast(L('اختر مزاجك أو اكتب سطراً أولاً', 'Pick a mood or write a line first')); return; }
+  const ed = $(`#${p}-text`), text = (ed.isContentEditable ? ed.innerText : ed.value).replace(/\n{3,}/g, '\n\n').trim(), html = ed.isContentEditable ? rteClean(ed.innerHTML) : '', grat = [1, 2, 3].map(i => $(`#${p}-g${i}`).value.trim()), ra = $(`#${p}-r`).value.trim();
+  const hasImg = /<img/.test(html);
+  if (!text && !hasImg && !mood && !grat.some(Boolean) && !ra) { toast(L('اختر مزاجك أو اكتب سطراً أولاً', 'Pick a mood or write a line first')); return; }
   const old = S.journal[k];
-  St.put('journal', { id: k, date: k, mood, text, grat, reflect: { q: I.pick(I.PROMPTS, H.parse(k)), a: ra }, draft, ts: old?.ts || Date.now(), edited: Date.now() });
+  St.put('journal', { id: k, date: k, mood, text, html: text || hasImg ? html : '', grat, reflect: { q: I.pick(I.PROMPTS, H.parse(k)), a: ra }, draft, ts: old?.ts || Date.now(), edited: Date.now() });
   if (p === 'jw' && !draft) { openScreen('edetail', k); render(); }
   else render();
   toast(draft ? L('حُفظت المسودة', 'Draft saved') : L('حُفظت تدوينتك. شكراً لأنك كتبت اليوم.', 'Entry saved. Thank you for writing today.'));
@@ -2191,6 +2415,7 @@ document.addEventListener('input', e => {
 document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details.tsec')) { ui.fold = { ...(ui.fold || {}), [d.dataset.sec]: !d.open }; } }, true);
 document.addEventListener('change', e => {
   const t = e.target;
+  if (/^j[tw]-(img|cam)$/.test(t.id)) { const fs = [...(t.files || [])]; t.value = ''; rteAddImages(t.id.slice(0, 2), fs); return; }
   if (t.id === 'l-file') {
     const fo = t.files?.[0]; t.value = ''; if (!fo) return;
     if (!/pdf$/i.test(fo.type) && !/\.pdf$/i.test(fo.name)) { toast(L('اختر ملف PDF.', 'Choose a PDF file.')); return; }
