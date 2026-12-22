@@ -2647,6 +2647,8 @@ async function start(d) {
   I.set(prefs().lang || 'ar');
   Voice.init();
   Object.assign(ui, { ctab: d.ctab || 'active', itab: d.itab || 'overview', range: d.range || 'month', ttab: d.ttab || 'today', lf: d.lf || '', pid: d.pid || null });
+  // A fresh launch always opens on Home; only an in-place update (hot data) keeps the place.
+  if (d.route == null && location.hash && location.hash !== '#today') history.replaceState(null, '', location.pathname + location.search + '#today');
   const h = location.hash.slice(1); ui.route = ROUTES.includes(h) ? h : 'today';
   let shared = null;
   try { const q = new URLSearchParams(location.search); const raw = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' '); if (raw) { shared = { raw, title: q.get('title') && !/^https?:/i.test(q.get('title')) ? q.get('title') : '' }; history.replaceState(null, '', location.pathname + '#library'); ui.route = 'library'; } } catch (e) {}
@@ -2660,6 +2662,18 @@ async function start(d) {
   setInterval(() => { if (!ui.screen && (ui.route === 'today' || ui.route === 'todo') && !document.activeElement?.matches('input,textarea')) render(true); }, 60000);
 }
 addEventListener('hashchange', route);
+// Back after a while away: return to Home, unless a form with typing in progress is open.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!ready || !hiddenAt || Date.now() - hiddenAt < 3 * 60000) return;
+  hiddenAt = 0;
+  if (ui.onb != null || $('#modal-root')?.children.length) return;
+  if (ui.screen && $('#screen-root form')) return;
+  if (ui.screen) closeScreen();
+  if (ui.route !== 'today') location.hash = 'today'; else render(true);
+  scrollTo(0, 0);
+});
 document.addEventListener('error', e => { const t = e.target; if (t?.tagName === 'IMG' && t.parentNode?.classList?.contains('lth')) { t.parentNode.classList.add('noimg'); t.remove(); } }, true);
 addEventListener('claude:export', e => e.detail.setRows('#view', entries().map(x => ({ [L('التاريخ', 'Date')]: x.date, [L('المزاج', 'Mood')]: moodOf(x.mood) ? I.name(moodOf(x.mood)) : '', [L('التدوينة', 'Entry')]: x.text, [L('الامتنان', 'Gratitude')]: (x.grat || []).filter(Boolean).join(', ') }))));
 hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
